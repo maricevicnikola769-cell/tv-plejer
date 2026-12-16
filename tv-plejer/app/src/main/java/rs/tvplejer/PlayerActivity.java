@@ -1,0 +1,235 @@
+package rs.tvplejer;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import com.google.android.exoplayer2.ExoPlayer;
+import com.google.android.exoplayer2.MediaItem;
+import com.google.android.exoplayer2.PlaybackException;
+import com.google.android.exoplayer2.Player;
+import com.google.android.exoplayer2.source.MediaSource;
+import com.google.android.exoplayer2.source.MergingMediaSource;
+import com.google.android.exoplayer2.source.ProgressiveMediaSource;
+import com.google.android.exoplayer2.ui.StyledPlayerView;
+import com.google.android.exoplayer2.upstream.DefaultHttpDataSource;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class PlayerActivity extends Activity {
+    private static final String EXTRA_URL = "url";
+    private static volatile PlayerActivity current;
+
+    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private ExoPlayer player;
+    private StyledPlayerView view;
+    private TextView overlay;
+    private Yt.Playback playback;
+    private int trackIndex = 0;
+    private String loadingUrl;
+
+    /** Pokreće snimak na TV-u (iz liste ili sa telefona). */
+    public static void play(Context ctx, String url) {
+        Intent i = new Intent(ctx, PlayerActivity.class);
+        i.putExtra(EXTRA_URL, url);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+    }
+
+    public static PlayerActivity current() { return current; }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        view = new StyledPlayerView(this);
+        root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+
+        overlay = new TextView(this);
+        overlay.setTextColor(Color.WHITE);
+        overlay.setTextSize(20);
+        overlay.setBackgroundColor(0xCC0F1115);
+        overlay.setPadding(32, 20, 32, 20);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT);
+        lp.setMargins(40, 40, 40, 40);
+        root.addView(overlay, lp);
+        setContentView(root);
+
+        player = new ExoPlayer.Builder(this).build();
+        view.setPlayer(player);
+        player.addListener(new Player.Listener() {
+            @Override public void onPlayerError(PlaybackException e) {
+                showMessage("Greška pri puštanju: " + e.getErrorCodeName(), 0);
+            }
+        });
+        current = this;
+        load(getIntent().getStringExtra(EXTRA_URL));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        load(intent.getStringExtra(EXTRA_URL));
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (current == this) current = null;
+        player.release();
+        bg.shutdownNow();
+        super.onDestroy();
+    }
+
+    private void load(final String url) {
+        if (url == null) return;
+        loadingUrl = url;
+        player.stop();
+        playback = null;
+        showMessage("Učitavam…", 0);
+        bg.execute(() -> {
+            try {
+                Yt.Playback p = Yt.resolve(url);
+                runOnUiThread(() -> {
+                    if (!url.equals(loadingUrl)) return;
+                    playback = p;
+                    trackIndex = p.tracks.isEmpty() ? 0 : Yt.preferredTrack(p.tracks);
+                    start(0);
+                    String msg = p.title;
+                    if (p.tracks.size() > 1) msg += "\nZvuk: " + p.tracks.get(trackIndex).name
+                            + "   (taster MENU = promena jezika)";
+                    showMessage(msg, 6000);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> showMessage("Ne mogu da učitam snimak:\n" + e.getMessage(), 0));
+            }
+        });
+    }
+
+    private void start(long positionMs) {
+        if (playback == null) return;
+        MediaSource video = source(playback.videoUrl);
+        MediaSource src = video;
+        if (!playback.muxed && !playback.tracks.isEmpty()) {
+            src = new MergingMediaSource(video, source(playback.tracks.get(trackIndex).url));
+        }
+        player.setMediaSource(src);
+        player.prepare();
+        if (positionMs > 0) player.seekTo(positionMs);
+        player.setPlayWhenReady(true);
+    }
+
+    private MediaSource source(String url) {
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setUserAgent(userAgentFor(url))
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(30000);
+        return new ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(Uri.parse(url)));
+    }
+
+    /** YouTube proverava da li „aplikacija“ odgovara adresi snimka. */
+    private static String userAgentFor(String url) {
+        if (url.contains("c=ANDROID_VR")) {
+            return "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+        }
+        if (url.contains("c=ANDROID")) {
+            return "com.google.android.youtube/19.28.35 (Linux; U; Android 14; en_US) gzip";
+        }
+        if (url.contains("c=IOS")) {
+            return "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X; en_US)";
+        }
+        return HttpDownloader.BROWSER_UA;
+    }
+
+    private void showMessage(String text, long hideAfterMs) {
+        overlay.setText(text);
+        overlay.setVisibility(TextView.VISIBLE);
+        overlay.removeCallbacks(hideOverlay);
+        if (hideAfterMs > 0) overlay.postDelayed(hideOverlay, hideAfterMs);
+    }
+
+    private final Runnable hideOverlay = () -> overlay.setVisibility(TextView.GONE);
+
+    // ---------- Jezik zvuka ----------
+
+    private void chooseTrackDialog() {
+        if (playback == null || playback.tracks.size() < 2) {
+            showMessage("Ovaj snimak ima samo jedan zvučni zapis.", 3000);
+            return;
+        }
+        String[] names = new String[playback.tracks.size()];
+        for (int i = 0; i < names.length; i++) names[i] = playback.tracks.get(i).name;
+        new AlertDialog.Builder(this)
+                .setTitle("Zvučni zapis")
+                .setSingleChoiceItems(names, trackIndex, (d, which) -> {
+                    d.dismiss();
+                    setTrack(which);
+                })
+                .show();
+    }
+
+    public void setTrack(int index) {
+        if (playback == null || index < 0 || index >= playback.tracks.size() || index == trackIndex) return;
+        trackIndex = index;
+        long pos = player.getCurrentPosition();
+        start(pos);
+        showMessage("Zvuk: " + playback.tracks.get(index).name, 3000);
+    }
+
+    // ---------- Komande (daljinski od TV-a i telefon) ----------
+
+    public void command(String c) {
+        switch (c) {
+            case "toggle": player.setPlayWhenReady(!player.getPlayWhenReady()); break;
+            case "play": player.setPlayWhenReady(true); break;
+            case "pause": player.setPlayWhenReady(false); break;
+            case "fwd": player.seekTo(player.getCurrentPosition() + 10000); break;
+            case "back": player.seekTo(Math.max(0, player.getCurrentPosition() - 10000)); break;
+            case "stop": finish(); break;
+            default: break;
+        }
+    }
+
+    public JSONObject state() throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("title", playback != null ? playback.title : "");
+        o.put("playing", player.getPlayWhenReady());
+        o.put("position", player.getCurrentPosition() / 1000);
+        o.put("duration", Math.max(0, player.getDuration()) / 1000);
+        o.put("track", trackIndex);
+        JSONArray t = new JSONArray();
+        if (playback != null) for (Yt.Track tr : playback.tracks) t.put(tr.name);
+        o.put("tracks", t);
+        return o;
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            chooseTrackDialog();
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            command("toggle");
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+}

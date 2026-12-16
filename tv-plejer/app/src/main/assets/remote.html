@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV plejer – daljinski</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0F1115; color: #F2F2F0; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 16px; color: #F2A93B; }
+  h2 { font-size: 16px; margin: 22px 0 8px; color: #A9ADB5; font-weight: 600; }
+  .row { display: flex; gap: 8px; }
+  input, select { flex: 1; min-width: 0; font-size: 16px; padding: 12px; border-radius: 10px; border: 1px solid #333842; background: #1C1F25; color: #F2F2F0; }
+  button { font-size: 16px; padding: 12px 16px; border: 0; border-radius: 10px; background: #262A31; color: #F2F2F0; min-height: 48px; }
+  button.main { background: #F2A93B; color: #0F1115; font-weight: 700; }
+  .controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #now { padding: 12px; border-radius: 10px; background: #1C1F25; min-height: 20px; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid #262A31; }
+  .item div { flex: 1; min-width: 0; }
+  .item b { display: block; font-size: 15px; }
+  .item small { color: #A9ADB5; }
+  #msg { color: #A9ADB5; margin-top: 8px; min-height: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TV plejer – daljinski</h1>
+
+  <div id="now">Ništa se ne pušta.</div>
+
+  <h2>Upravljanje</h2>
+  <div class="controls">
+    <button onclick="cmd('back')">−10 s</button>
+    <button class="main" onclick="cmd('toggle')">⏯</button>
+    <button onclick="cmd('fwd')">+10 s</button>
+    <button onclick="cmd('stop')">Stop</button>
+  </div>
+
+  <h2>Jezik zvuka</h2>
+  <div class="row">
+    <select id="tracks" onchange="setTrack(this.value)"><option>—</option></select>
+  </div>
+
+  <h2>Pusti link</h2>
+  <div class="row">
+    <input id="link" placeholder="Nalepite YouTube link">
+    <button class="main" onclick="play(document.getElementById('link').value)">Pusti</button>
+  </div>
+
+  <h2>Pretraga</h2>
+  <form class="row" onsubmit="search(); return false;">
+    <input id="q" placeholder="Šta tražite?">
+    <button class="main" type="submit">Traži</button>
+  </form>
+  <div id="msg"></div>
+  <div id="results"></div>
+</main>
+
+<script>
+function $(id) { return document.getElementById(id); }
+function esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+function cmd(c) { fetch('/api/cmd?c=' + c); }
+
+function play(url) {
+  if (!url) return;
+  $('msg').textContent = 'Šaljem na TV…';
+  fetch('/api/play?url=' + encodeURIComponent(url)).then(function () {
+    $('msg').textContent = 'Poslato na TV.';
+  });
+}
+
+function setTrack(i) { fetch('/api/track?i=' + i); }
+
+function search() {
+  var q = $('q').value.trim();
+  if (!q) return;
+  $('msg').textContent = 'Tražim…';
+  $('results').innerHTML = '';
+  fetch('/api/search?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (list) {
+    if (list.error) { $('msg').textContent = 'Greška: ' + list.error; return; }
+    $('msg').textContent = list.length ? '' : 'Nema rezultata.';
+    list.forEach(function (it) {
+      var row = document.createElement('div');
+      row.className = 'item';
+      row.innerHTML = '<div><b>' + esc(it.title) + '</b><small>' + esc(it.channel) +
+        (it.duration ? ' · ' + esc(it.duration) : '') + '</small></div>';
+      var b = document.createElement('button');
+      b.className = 'main';
+      b.textContent = 'Pusti';
+      b.onclick = function () { play(it.url); };
+      row.appendChild(b);
+      $('results').appendChild(row);
+    });
+  }).catch(function () { $('msg').textContent = 'TV ne odgovara.'; });
+}
+
+var lastTracks = '';
+function refresh() {
+  fetch('/api/state').then(function (r) { return r.json(); }).then(function (s) {
+    $('now').textContent = s.title ? ((s.playing ? '▶ ' : '⏸ ') + s.title) : 'Ništa se ne pušta.';
+    var key = JSON.stringify(s.tracks) + s.track;
+    if (key !== lastTracks) {
+      lastTracks = key;
+      var sel = $('tracks');
+      sel.innerHTML = '';
+      if (!s.tracks || !s.tracks.length) sel.innerHTML = '<option>—</option>';
+      (s.tracks || []).forEach(function (name, i) {
+        var o = document.createElement('option');
+        o.value = i; o.textContent = name; if (i === s.track) o.selected = true;
+        sel.appendChild(o);
+      });
+    }
+  }).catch(function () {});
+}
+setInterval(refresh, 2000);
+refresh();
+</script>
+</body>
+</html>

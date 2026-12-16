@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'rs.tvplejer'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'rs.tvplejer'
+        // Android 4.4 KitKat
+        minSdk 19
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+        multiDexEnabled true
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*',
+                         'META-INF/*.kotlin_module', 'META-INF/versions/9/previous-compilation-data.bin']
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    // Java 8+ biblioteke na starom Androidu
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.0.4'
+    implementation 'androidx.multidex:multidex:2.0.1'
+
+    // "Brava": izvlačenje snimaka sa YouTube-a (održava tim NewPipe)
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.26.0'
+
+    // Plejer (radi na Androidu 4.1+)
+    implementation 'com.google.android.exoplayer:exoplayer-core:2.18.7'
+    implementation 'com.google.android.exoplayer:exoplayer-ui:2.18.7'
+
+    // Mali veb server za daljinski na telefonu
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+
+    // Moderna, sigurna HTTPS veza na Androidu 4.4
+    implementation 'org.conscrypt:conscrypt-android:2.5.2'
+}
