@@ -47,7 +47,7 @@ dependencies {
     implementation 'androidx.multidex:multidex:2.0.1'
 
     // "Brava": izvlačenje snimaka sa YouTube-a (održava tim NewPipe)
-    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.26.0'
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.27.1'
 
     // Plejer (radi na Androidu 4.1+)
     implementation 'com.google.android.exoplayer:exoplayer-core:2.18.7'
