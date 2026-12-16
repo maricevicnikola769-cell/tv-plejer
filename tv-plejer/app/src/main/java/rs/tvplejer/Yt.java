@@ -7,7 +7,7 @@ import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.search.SearchExtractor;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.DeliveryMethod;
-import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.StreamExtractor;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.extractor.stream.StreamType;
 import org.schabi.newpipe.extractor.stream.VideoStream;
@@ -59,13 +59,23 @@ public final class Yt {
     }
 
     public static Playback resolve(String url) throws Exception {
-        StreamInfo info = StreamInfo.getInfo(ServiceList.YouTube, url);
+        StreamExtractor ex = ServiceList.YouTube.getStreamExtractor(url);
+        ex.fetchPage();
         Playback p = new Playback();
-        p.title = info.getName();
+        p.title = ex.getName();
+
+        // Svaku vrstu tokova čitamo posebno, da jedna greška ne obori sve
+        StringBuilder errors = new StringBuilder();
+        List<VideoStream> videoOnly = new ArrayList<>();
+        List<AudioStream> audio = new ArrayList<>();
+        List<VideoStream> muxedList = new ArrayList<>();
+        try { videoOnly = ex.getVideoOnlyStreams(); } catch (Exception e) { note(errors, "video", e); }
+        try { audio = ex.getAudioStreams(); } catch (Exception e) { note(errors, "zvuk", e); }
+        try { muxedList = ex.getVideoStreams(); } catch (Exception e) { note(errors, "video+zvuk", e); }
 
         // 1) Video bez zvuka: H.264 (MP4), najviše 720p
         VideoStream best = null;
-        for (VideoStream v : info.getVideoOnlyStreams()) {
+        for (VideoStream v : videoOnly) {
             if (!usable(v.getDeliveryMethod(), v.isUrl())) continue;
             if (v.getFormat() != MediaFormat.MPEG_4) continue;
             if (v.getHeight() > MAX_HEIGHT) continue;
@@ -74,7 +84,7 @@ public final class Yt {
 
         // 2) Zvučni zapisi, po jednom za svaki jezik (najbolji M4A)
         Map<String, AudioStream> byTrack = new LinkedHashMap<>();
-        for (AudioStream a : info.getAudioStreams()) {
+        for (AudioStream a : audio) {
             if (!usable(a.getDeliveryMethod(), a.isUrl())) continue;
             if (a.getFormat() != MediaFormat.M4A) continue;
             String key = a.getAudioTrackId() != null ? a.getAudioTrackId() : "default";
@@ -99,12 +109,17 @@ public final class Yt {
 
         // 3) Rezerva: obični video sa zvukom (obično 360p)
         VideoStream muxed = null;
-        for (VideoStream v : info.getVideoStreams()) {
+        for (VideoStream v : muxedList) {
             if (!usable(v.getDeliveryMethod(), v.isUrl())) continue;
             if (v.getFormat() != MediaFormat.MPEG_4) continue;
             if (muxed == null || v.getHeight() > muxed.getHeight()) muxed = v;
         }
-        if (muxed == null) throw new Exception("Za ovaj snimak nema formata koji ovaj uređaj može da pusti.");
+        if (muxed == null) {
+            String found = "video " + videoOnly.size() + ", zvuk " + audio.size()
+                    + ", video+zvuk " + muxedList.size();
+            throw new Exception("Nema toka koji uređaj može da pusti (" + found + ").\n"
+                    + (errors.length() > 0 ? errors.toString() : ""));
+        }
         p.videoUrl = muxed.getContent();
         p.muxed = true;
         return p;
@@ -118,6 +133,16 @@ public final class Yt {
         }
         for (int i = 0; i < tracks.size(); i++) if (tracks.get(i).original) return i;
         return 0;
+    }
+
+    private static void note(StringBuilder sb, String what, Throwable e) {
+        sb.append(what).append(": ").append(e.getClass().getSimpleName())
+                .append(" ").append(e.getMessage());
+        Throwable c = e.getCause();
+        if (c != null && c != e) {
+            sb.append(" / ").append(c.getClass().getSimpleName()).append(" ").append(c.getMessage());
+        }
+        sb.append('\n');
     }
 
     private static boolean usable(DeliveryMethod m, boolean isUrl) {
