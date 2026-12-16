@@ -21,10 +21,10 @@ jobs:
 
       - name: Sastavi APK
         working-directory: tv-plejer
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleRelease --stacktrace
 
       - name: Sacuvaj APK
         uses: actions/upload-artifact@v4
         with:
           name: TvPlejer-apk
-          path: tv-plejer/app/build/outputs/apk/debug/*.apk
+          path: tv-plejer/app/build/outputs/apk/release/*.apk
