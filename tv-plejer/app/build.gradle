@@ -18,7 +18,11 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // R8 obrađuje ceo program odjednom; to je potrebno za
+            // novu NewPipe biblioteku na Androidu 4.4 (Java "records").
+            minifyEnabled true
+            proguardFiles 'proguard-rules.pro'
+            signingConfig signingConfigs.debug
         }
     }
 
