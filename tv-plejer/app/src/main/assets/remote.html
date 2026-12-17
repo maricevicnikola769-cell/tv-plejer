@@ -13,7 +13,9 @@
   input, select { flex: 1; min-width: 0; font-size: 16px; padding: 12px; border-radius: 10px; border: 1px solid #333842; background: #1C1F25; color: #F2F2F0; }
   button { font-size: 16px; padding: 12px 16px; border: 0; border-radius: 10px; background: #262A31; color: #F2F2F0; min-height: 48px; }
   button.main { background: #F2A93B; color: #0F1115; font-weight: 700; }
-  .controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  button.small { padding: 8px 12px; min-height: 40px; }
+  #queue .item small { display: block; }
   #now { padding: 12px; border-radius: 10px; background: #1C1F25; min-height: 20px; }
   .item { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid #262A31; }
   .item div { flex: 1; min-width: 0; }
@@ -33,6 +35,7 @@
     <button onclick="cmd('back')">−10 s</button>
     <button class="main" onclick="cmd('toggle')">⏯</button>
     <button onclick="cmd('fwd')">+10 s</button>
+    <button onclick="cmd('next')">⏭</button>
     <button onclick="cmd('stop')">Stop</button>
   </div>
 
@@ -45,7 +48,11 @@
   <div class="row">
     <input id="link" placeholder="Nalepite YouTube link">
     <button class="main" onclick="play(document.getElementById('link').value)">Pusti</button>
+    <button onclick="enqueue(document.getElementById('link').value, '')">+ U red</button>
   </div>
+
+  <h2>Red za puštanje <button class="small" onclick="clearQueue()">Isprazni</button></h2>
+  <div id="queue"><div id="queueEmpty" style="color:#A9ADB5">Red je prazan.</div></div>
 
   <h2>Pretraga</h2>
   <form class="row" onsubmit="search(); return false;">
@@ -72,6 +79,39 @@ function play(url) {
 
 function setTrack(i) { fetch('/api/track?i=' + i); }
 
+function enqueue(url, title) {
+  if (!url) return;
+  fetch('/api/queue/add?url=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(title || ''))
+    .then(function () { $('msg').textContent = 'Dodato u red.'; loadQueue(); });
+}
+
+function removeFromQueue(i) { fetch('/api/queue/remove?i=' + i).then(loadQueue); }
+function clearQueue() { fetch('/api/queue/clear').then(loadQueue); }
+
+var lastQueue = '';
+function loadQueue() {
+  fetch('/api/queue').then(function (r) { return r.json(); }).then(function (list) {
+    var key = JSON.stringify(list);
+    if (key === lastQueue) return;
+    lastQueue = key;
+    var box = $('queue');
+    box.innerHTML = '';
+    if (!list.length) { box.innerHTML = '<div style="color:#A9ADB5">Red je prazan.</div>'; return; }
+    list.forEach(function (it, i) {
+      var row = document.createElement('div');
+      row.className = 'item';
+      row.innerHTML = '<div><b>' + (i + 1) + '. ' + esc(it.title) + '</b></div>';
+      var b = document.createElement('button');
+      b.className = 'small';
+      b.textContent = '×';
+      b.setAttribute('aria-label', 'Ukloni iz reda');
+      b.onclick = function () { removeFromQueue(i); };
+      row.appendChild(b);
+      box.appendChild(row);
+    });
+  }).catch(function () {});
+}
+
 function search() {
   var q = $('q').value.trim();
   if (!q) return;
@@ -90,6 +130,10 @@ function search() {
       b.textContent = 'Pusti';
       b.onclick = function () { play(it.url); };
       row.appendChild(b);
+      var q = document.createElement('button');
+      q.textContent = '+ Red';
+      q.onclick = function () { enqueue(it.url, it.title); };
+      row.appendChild(q);
       $('results').appendChild(row);
     });
   }).catch(function () { $('msg').textContent = 'TV ne odgovara.'; });
@@ -113,8 +157,9 @@ function refresh() {
     }
   }).catch(function () {});
 }
-setInterval(refresh, 2000);
+setInterval(function () { refresh(); loadQueue(); }, 2000);
 refresh();
+loadQueue();
 </script>
 </body>
 </html>
