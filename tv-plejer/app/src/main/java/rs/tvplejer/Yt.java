@@ -36,6 +36,7 @@ public final class Yt {
     public static class Playback {
         public String title, videoUrl;
         public boolean muxed; // video već ima zvuk u sebi
+        public String hlsUrl;  // prenos uživo (HLS)
         public List<Track> tracks = new ArrayList<>();
     }
 
@@ -47,12 +48,12 @@ public final class Yt {
         for (InfoItem it : page.getItems()) {
             if (!(it instanceof StreamInfoItem)) continue;
             StreamInfoItem s = (StreamInfoItem) it;
-            if (s.getStreamType() == StreamType.LIVE_STREAM) continue;
             Item i = new Item();
             i.title = s.getName();
             i.channel = s.getUploaderName();
             i.url = s.getUrl();
-            i.duration = formatDuration(s.getDuration());
+            i.duration = s.getStreamType() == StreamType.LIVE_STREAM
+                    ? "UŽIVO" : formatDuration(s.getDuration());
             out.add(i);
         }
         return out;
@@ -75,6 +76,15 @@ public final class Yt {
         Playback p = new Playback();
         p.title = ex.getName();
 
+        // Prenos uživo: YouTube ga šalje kao HLS (niz kratkih delova)
+        StreamType type = ex.getStreamType();
+        if (type == StreamType.LIVE_STREAM || type == StreamType.AUDIO_LIVE_STREAM) {
+            String hls = ex.getHlsUrl();
+            if (hls == null || hls.isEmpty()) throw new Exception("Za ovaj prenos uživo nema adrese.");
+            p.hlsUrl = hls;
+            return p;
+        }
+
         // Svaku vrstu tokova čitamo posebno, da jedna greška ne obori sve
         StringBuilder errors = new StringBuilder();
         List<VideoStream> videoOnly = new ArrayList<>();
@@ -84,33 +94,42 @@ public final class Yt {
         try { audio = ex.getAudioStreams(); } catch (Exception e) { note(errors, "zvuk", e); }
         try { muxedList = ex.getVideoStreams(); } catch (Exception e) { note(errors, "video+zvuk", e); }
 
-        // 1) Video bez zvuka: H.264 (MP4), najveći do MAX_HEIGHT;
-        //    ako takvog nema, najmanji H.264 koji postoji
-        VideoStream best = null, smallest = null;
-        for (VideoStream v : videoOnly) {
-            if (!usable(v.getDeliveryMethod(), v.isUrl())) continue;
-            if (v.getFormat() != MediaFormat.MPEG_4) continue;
-            if (smallest == null || v.getHeight() < smallest.getHeight()) smallest = v;
-            if (v.getHeight() > MAX_HEIGHT) continue;
-            if (best == null || v.getHeight() > best.getHeight()) best = v;
-        }
-        if (best == null || mode == MODE_SMALL) best = smallest;
-        if (mode == MODE_MUXED) best = null;
+        // 1) Video bez zvuka: prvo H.264 (MP4), a ako njega nema, WebM (VP9)
+        VideoStream best = pickVideo(videoOnly, MediaFormat.MPEG_4, mode);
+        if (best == null) best = pickVideo(videoOnly, MediaFormat.WEBM, mode);
 
-        // 2) Zvučni zapisi, po jednom za svaki jezik (najbolji M4A)
+        // 2) Zvučni zapisi, po jednom za svaki jezik (M4A; Android 4.4 ne zna Opus/WebM zvuk)
         Map<String, AudioStream> byTrack = new LinkedHashMap<>();
         for (AudioStream a : audio) {
             if (!usable(a.getDeliveryMethod(), a.isUrl())) continue;
             if (a.getFormat() != MediaFormat.M4A) continue;
             String key = a.getAudioTrackId() != null ? a.getAudioTrackId() : "default";
             AudioStream prev = byTrack.get(key);
-            boolean better = mode == MODE_SMALL
+            boolean smaller = mode != MODE_NORMAL;
+            boolean better = smaller
                     ? (prev == null || a.getAverageBitrate() < prev.getAverageBitrate())
                     : (prev == null || a.getAverageBitrate() > prev.getAverageBitrate());
             if (better) byTrack.put(key, a);
         }
 
-        if (best != null && !byTrack.isEmpty()) {
+        // 3) Obični video sa ugrađenim zvukom (obično 360p)
+        VideoStream muxed = null;
+        for (VideoStream v : muxedList) {
+            if (!usable(v.getDeliveryMethod(), v.isUrl())) continue;
+            if (v.getFormat() != MediaFormat.MPEG_4) continue;
+            if (muxed == null || v.getHeight() > muxed.getHeight()) muxed = v;
+        }
+
+        boolean separate = best != null && !byTrack.isEmpty();
+        // U rezimu MODE_MUXED prvo probamo video sa zvukom, ako postoji
+        boolean useMuxed = muxed != null && (mode == MODE_MUXED || !separate);
+
+        if (useMuxed) {
+            p.videoUrl = muxed.getContent();
+            p.muxed = true;
+            return p;
+        }
+        if (separate) {
             p.videoUrl = best.getContent();
             for (Map.Entry<String, AudioStream> e : byTrack.entrySet()) {
                 AudioStream a = e.getValue();
@@ -125,22 +144,46 @@ public final class Yt {
             return p;
         }
 
-        // 3) Rezerva: obični video sa zvukom (obično 360p)
-        VideoStream muxed = null;
-        for (VideoStream v : muxedList) {
+        throw new Exception("Ovaj snimak nema format koji ovaj uređaj može da pusti.\n"
+                + "Video: " + describeVideo(videoOnly) + "\nZvuk: " + describeAudio(audio)
+                + "\nVideo+zvuk: " + describeVideo(muxedList)
+                + (errors.length() > 0 ? "\n" + errors : ""));
+    }
+
+    /** Najveći video do MAX_HEIGHT (ili najmanji, u rezervnim režimima) u datom formatu. */
+    private static VideoStream pickVideo(List<VideoStream> list, MediaFormat format, int mode) {
+        VideoStream best = null, smallest = null;
+        for (VideoStream v : list) {
             if (!usable(v.getDeliveryMethod(), v.isUrl())) continue;
-            if (v.getFormat() != MediaFormat.MPEG_4) continue;
-            if (muxed == null || v.getHeight() > muxed.getHeight()) muxed = v;
+            if (v.getFormat() != format) continue;
+            if (smallest == null || v.getHeight() < smallest.getHeight()) smallest = v;
+            if (v.getHeight() > MAX_HEIGHT) continue;
+            if (best == null || v.getHeight() > best.getHeight()) best = v;
         }
-        if (muxed == null) {
-            String found = "video " + videoOnly.size() + ", zvuk " + audio.size()
-                    + ", video+zvuk " + muxedList.size();
-            throw new Exception("Nema toka koji uređaj može da pusti (" + found + ").\n"
-                    + (errors.length() > 0 ? errors.toString() : ""));
+        return (best == null || mode != MODE_NORMAL) ? smallest : best;
+    }
+
+    private static String describeVideo(List<VideoStream> list) {
+        if (list.isEmpty()) return "nema";
+        StringBuilder sb = new StringBuilder();
+        for (VideoStream v : list) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(v.getFormat() != null ? v.getFormat().getName() : "?")
+              .append(' ').append(v.getHeight()).append('p');
+            if (v.getDeliveryMethod() != DeliveryMethod.PROGRESSIVE_HTTP) sb.append("*");
         }
-        p.videoUrl = muxed.getContent();
-        p.muxed = true;
-        return p;
+        return sb.toString();
+    }
+
+    private static String describeAudio(List<AudioStream> list) {
+        if (list.isEmpty()) return "nema";
+        StringBuilder sb = new StringBuilder();
+        for (AudioStream a : list) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(a.getFormat() != null ? a.getFormat().getName() : "?");
+            if (a.getDeliveryMethod() != DeliveryMethod.PROGRESSIVE_HTTP) sb.append("*");
+        }
+        return sb.toString();
     }
 
     /** Bira podrazumevani zvuk: srpski, pa original, pa prvi. */

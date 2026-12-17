@@ -23,6 +23,9 @@ import com.google.android.exoplayer2.source.MergingMediaSource;
 import com.google.android.exoplayer2.source.ProgressiveMediaSource;
 import com.google.android.exoplayer2.ui.StyledPlayerView;
 import com.google.android.exoplayer2.upstream.HttpDataSource;
+import com.google.android.exoplayer2.upstream.DefaultHttpDataSource;
+import com.google.android.exoplayer2.source.hls.HlsMediaSource;
+import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -82,7 +85,11 @@ public class PlayerActivity extends Activity {
                 .setBufferDurationsMs(30000, 120000, 2500, 5000)
                 .setTargetBufferBytes(32 * 1024 * 1024)
                 .build();
-        player = new ExoPlayer.Builder(this).setLoadControl(loadControl).build();
+        // Prenosi uživo nude i visoke rezolucije; stari box glatko pušta do 480p
+        DefaultTrackSelector selector = new DefaultTrackSelector(this);
+        selector.setParameters(selector.buildUponParameters().setMaxVideoSize(854, 480));
+        player = new ExoPlayer.Builder(this).setLoadControl(loadControl)
+                .setTrackSelector(selector).build();
         view.setPlayer(player);
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
@@ -100,6 +107,11 @@ public class PlayerActivity extends Activity {
                     showMessage("YouTube je odbio snimak, pokušavam ponovo (" + retry + "/" + MAX_RETRY + ")…", 0);
                     load(url, mode);
                     retry = keep;
+                    return;
+                }
+                if (is403(e)) {
+                    showMessage("YouTube je odbio ovaj snimak (403), i posle " + (MAX_RETRY + 1)
+                            + " pokušaja.\nProbajte ponovo kasnije ili pustite snimak u SmartTube-u.", 0);
                     return;
                 }
                 Throwable c = e.getCause();
@@ -148,6 +160,7 @@ public class PlayerActivity extends Activity {
                     trackIndex = p.tracks.isEmpty() ? 0 : Yt.preferredTrack(p.tracks);
                     start(0);
                     String msg = p.title;
+                    if (p.hlsUrl != null) msg += "\n● UŽIVO";
                     if (mode != Yt.MODE_NORMAL) msg += "\n(slabiji kvalitet, YouTube je odbio prvi format)";
                     if (p.tracks.size() > 1) msg += "\nZvuk: " + p.tracks.get(trackIndex).name
                             + "   (taster MENU = promena jezika)";
@@ -167,6 +180,16 @@ public class PlayerActivity extends Activity {
 
     private void start(long positionMs) {
         if (playback == null) return;
+        if (playback.hlsUrl != null) {
+            DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                    .setUserAgent(HttpDownloader.BROWSER_UA)
+                    .setAllowCrossProtocolRedirects(true);
+            player.setMediaSource(new HlsMediaSource.Factory(http)
+                    .createMediaSource(MediaItem.fromUri(Uri.parse(playback.hlsUrl))));
+            player.prepare();
+            player.setPlayWhenReady(true);
+            return;
+        }
         MediaSource video = source(playback.videoUrl);
         MediaSource src = video;
         if (!playback.muxed && !playback.tracks.isEmpty()) {
