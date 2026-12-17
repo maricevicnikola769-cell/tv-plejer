@@ -2,219 +2,405 @@
 <html lang="sr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TV plejer – daljinski</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TV daljinski</title>
 <style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0F1115; color: #F2F2F0; }
-  main { max-width: 560px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 22px; margin: 4px 0 16px; color: #F2A93B; }
-  h2 { font-size: 16px; margin: 22px 0 8px; color: #A9ADB5; font-weight: 600; }
-  .row { display: flex; gap: 8px; }
-  input, select { flex: 1; min-width: 0; font-size: 16px; padding: 12px; border-radius: 10px; border: 1px solid #333842; background: #1C1F25; color: #F2F2F0; }
-  button { font-size: 16px; padding: 12px 16px; border: 0; border-radius: 10px; background: #262A31; color: #F2F2F0; min-height: 48px; }
-  button.main { background: #F2A93B; color: #0F1115; font-weight: 700; }
-  .controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-  button.small { padding: 8px 12px; min-height: 40px; }
-  #queue .item small { display: block; }
-  #now { padding: 12px; border-radius: 10px; background: #1C1F25; min-height: 20px; }
-  .item { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid #262A31; }
-  .item div { flex: 1; min-width: 0; }
-  .item b { display: block; font-size: 15px; }
-  .item small { color: #A9ADB5; }
-  #msg { color: #A9ADB5; margin-top: 8px; min-height: 18px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #0F1115; color: #F2F2F0; }
+  button, input, select { font: inherit; color: inherit; }
+  button { border: 0; cursor: pointer; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 20px 110px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  h2 { margin: 0 0 14px; font-size: 20px; font-weight: 700; }
+  .status { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; color: #A9ADB5; }
+  .dot { width: 8px; height: 8px; border-radius: 4px; background: #A9ADB5; }
+  .dot.ok { background: #5BC68A; }
+  .label { font-size: 13px; font-weight: 600; color: #A9ADB5; margin: 0 0 8px; }
+  .muted { color: #A9ADB5; }
+  .tab { display: none; }
+  .tab.on { display: block; }
+
+  /* Sada se pušta */
+  .card { background: #1C1F25; border-radius: 18px; padding: 14px; }
+  .thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #262A32 center / cover no-repeat; display: flex; align-items: center; justify-content: center; color: #6E737C; }
+  .thumb.has svg { display: none; }
+  .live { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 6px; background: #E8756A; color: #0F1115; font-size: 12px; font-weight: 700; display: none; }
+  .now-title { font-size: 17px; font-weight: 600; line-height: 1.35; margin-top: 12px; }
+  .bar { height: 4px; border-radius: 2px; background: #33373F; margin-top: 14px; overflow: hidden; }
+  .bar div { height: 4px; width: 0; background: #F2A93B; }
+  .times { display: flex; justify-content: space-between; font-size: 12px; color: #A9ADB5; margin-top: 8px; }
+
+  .controls { display: flex; align-items: center; justify-content: center; gap: 22px; margin: 22px 0; }
+  .round { width: 58px; height: 58px; border-radius: 29px; background: #1C1F25; display: flex; align-items: center; justify-content: center; }
+  .round.big { width: 82px; height: 82px; border-radius: 41px; background: #F2A93B; color: #0F1115; }
+  .round:active { transform: scale(0.94); }
+
+  .seg { display: flex; gap: 6px; padding: 4px; border-radius: 14px; background: #1C1F25; margin-bottom: 18px; }
+  .seg button { flex: 1; height: 42px; border-radius: 10px; background: transparent; color: #C4C8CE; font-weight: 600; }
+  .seg button.on { background: #F2A93B; color: #0F1115; }
+
+  .two { display: flex; gap: 12px; }
+  .btn { height: 48px; padding: 0 16px; border-radius: 14px; background: #1C1F25; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 500; }
+  .btn.accent { background: #F2A93B; color: #0F1115; font-weight: 700; }
+  .btn.wide { flex: 1; }
+  .selectwrap { flex: 1; position: relative; }
+  select { width: 100%; height: 48px; padding: 0 40px 0 14px; border-radius: 14px; border: 0; background: #1C1F25; appearance: none; -webkit-appearance: none; }
+  .selectwrap svg { position: absolute; right: 14px; top: 15px; pointer-events: none; }
+
+  /* Spiskovi */
+  .field { display: flex; gap: 8px; margin-bottom: 12px; }
+  .field input { flex: 1; min-width: 0; height: 50px; padding: 0 16px; border-radius: 25px; border: 2px solid transparent; background: #1C1F25; outline: none; }
+  .field input:focus { border-color: #F2A93B; }
+  .chips { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .chip { height: 40px; padding: 0 16px; border-radius: 20px; background: #1C1F25; color: #C4C8CE; font-weight: 600; font-size: 14px; }
+  .chip.on { background: #F2F2F0; color: #0F1115; }
+  .item { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #1F232A; }
+  .item .t { flex-shrink: 0; width: 112px; aspect-ratio: 16 / 9; border-radius: 8px; background: #262A32 center / cover no-repeat; position: relative; }
+  .item .t span { position: absolute; right: 4px; bottom: 4px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.75); font-size: 11px; font-weight: 700; }
+  .item .t span.lv { background: #E8756A; color: #0F1115; }
+  .item .info { flex: 1; min-width: 0; }
+  .item b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; line-height: 1.3; font-weight: 600; }
+  .item small { display: block; margin-top: 3px; color: #A9ADB5; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .acts { display: flex; flex-direction: column; gap: 6px; }
+  .ib { width: 44px; height: 40px; border-radius: 10px; background: #262A31; display: flex; align-items: center; justify-content: center; }
+  .ib.accent { background: #F2A93B; color: #0F1115; }
+  .num { width: 22px; flex-shrink: 0; text-align: center; color: #A9ADB5; font-weight: 700; }
+  #msg { min-height: 20px; margin: 4px 0 6px; color: #A9ADB5; font-size: 14px; }
+
+  /* Nalog */
+  .code { font-size: 32px; font-weight: 700; letter-spacing: 4px; color: #F2A93B; margin: 10px 0 14px; }
+  .acct { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+  .avatar { width: 56px; height: 56px; border-radius: 28px; background: #2E3A4A; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
+  a.btn { color: #0F1115; text-decoration: none; }
+
+  /* Donji meni */
+  nav { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); background: #0F1115; }
+  nav .in { max-width: 560px; margin: 0 auto; display: flex; gap: 4px; padding: 6px; border-radius: 20px; background: #1C1F25; }
+  nav button { flex: 1; height: 54px; border-radius: 14px; background: transparent; color: #A9ADB5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; }
+  nav button.on { background: #2A2E36; color: #F2A93B; }
+  .badge { min-width: 16px; padding: 0 4px; border-radius: 8px; background: #F2A93B; color: #0F1115; font-size: 10px; line-height: 16px; margin-left: 2px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>TV plejer – daljinski</h1>
+  <header>
+    <div>
+      <h1>TV daljinski</h1>
+      <div class="status"><span id="dot" class="dot"></span><span id="conn">Povezujem se…</span></div>
+    </div>
+  </header>
 
-  <div id="now">Ništa se ne pušta.</div>
+  <!-- DALJINSKI -->
+  <section id="tab-remote" class="tab on">
+    <div class="card">
+      <div id="thumb" class="thumb">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <span id="liveTag" class="live">UŽIVO</span>
+      </div>
+      <div id="nowTitle" class="now-title">Ništa se ne pušta.</div>
+      <div class="bar"><div id="prog"></div></div>
+      <div class="times"><span id="pos">0:00</span><span id="dur"></span></div>
+    </div>
 
-  <h2>Upravljanje</h2>
-  <div class="controls">
-    <button onclick="cmd('back')">−10 s</button>
-    <button class="main" onclick="cmd('toggle')">⏯</button>
-    <button onclick="cmd('fwd')">+10 s</button>
-    <button onclick="cmd('next')">⏭</button>
-    <button onclick="cmd('stop')">Stop</button>
-  </div>
+    <div class="controls">
+      <button class="round" aria-label="Nazad 10 sekundi" onclick="cmd('back')">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
+      </button>
+      <button class="round big" id="playBtn" aria-label="Pusti ili pauziraj" onclick="cmd('toggle')">
+        <svg id="icPause" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+        <svg id="icPlay" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="round" aria-label="Napred 10 sekundi" onclick="cmd('fwd')">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg>
+      </button>
+      <button class="round" aria-label="Sledeći u redu" onclick="cmd('next')">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5l9 7-9 7zM18 5v14"/></svg>
+      </button>
+    </div>
 
-  <h2>Jezik zvuka</h2>
-  <div class="row">
-    <select id="tracks" onchange="setTrack(this.value)"><option>—</option></select>
-  </div>
+    <div class="label">Kvalitet slike</div>
+    <div class="seg" id="quality">
+      <button data-q="360" onclick="setQuality(360)">360p</button>
+      <button data-q="480" onclick="setQuality(480)">480p</button>
+      <button data-q="720" onclick="setQuality(720)">720p</button>
+    </div>
 
-  <h2>Kvalitet slike</h2>
-  <div class="row">
-    <select id="quality" onchange="cmd('q' + this.value)">
-      <option value="360">360p (najglađe)</option>
-      <option value="480">480p</option>
-      <option value="720">720p (najoštrije)</option>
-    </select>
-  </div>
+    <div class="label">Jezik zvuka</div>
+    <div class="two">
+      <div class="selectwrap">
+        <select id="tracks" aria-label="Jezik zvuka" onchange="setTrack(this.value)"><option>—</option></select>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A9ADB5" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </div>
+      <button class="btn" onclick="cmd('stop')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Zaustavi
+      </button>
+    </div>
+  </section>
 
-  <h2>Pusti link</h2>
-  <div class="row">
-    <input id="link" placeholder="Nalepite YouTube link">
-    <button class="main" onclick="play(document.getElementById('link').value)">Pusti</button>
-    <button onclick="enqueue(document.getElementById('link').value, '')">+ U red</button>
-  </div>
+  <!-- RED -->
+  <section id="tab-queue" class="tab">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px">
+      <h2 style="margin:0">Red za puštanje</h2>
+      <button class="chip" onclick="clearQueue()">Isprazni</button>
+    </div>
+    <div id="queue"></div>
+  </section>
 
-  <h2>Red za puštanje <button class="small" onclick="clearQueue()">Isprazni</button></h2>
-  <div id="queue"><div id="queueEmpty" style="color:#A9ADB5">Red je prazan.</div></div>
+  <!-- PRETRAGA -->
+  <section id="tab-search" class="tab">
+    <form class="field" onsubmit="go(); return false;">
+      <input id="q" placeholder="Pretraga ili YouTube link" enterkeyhint="search" autocomplete="off">
+      <button class="btn accent" type="submit" aria-label="Traži">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>
+      </button>
+    </form>
+    <div class="chips" id="feedChips">
+      <button class="chip" id="chipSubs" onclick="feed('subs')">Pretplate</button>
+      <button class="chip" id="chipLiked" onclick="feed('liked')">Sviđa mi se</button>
+    </div>
+    <div id="msg"></div>
+    <div id="results"></div>
+  </section>
 
-  <h2>Nalog</h2>
-  <div id="account" style="color:#A9ADB5">Proveravam…</div>
-  <div id="login" style="display:none; margin-top:8px">
-    <div>1. Pritisnite dugme ispod i prijavite se Google nalogom.</div>
-    <div>2. Kad Google zatraži kod, upišite:</div>
-    <div id="code" style="font-size:30px; font-weight:700; letter-spacing:3px; color:#F2A93B; margin:10px 0"></div>
-    <a id="codeLink" target="_blank" style="display:inline-block; padding:12px 16px; border-radius:10px; background:#F2A93B; color:#0F1115; font-weight:700; text-decoration:none">Otvori Google prijavu</a>
-  </div>
-  <div class="row" id="feeds" style="display:none; margin-top:8px">
-    <button onclick="feed('subs')">Pretplate</button>
-    <button onclick="feed('liked')">Sviđa mi se</button>
-    <button onclick="logout()">Odjavi se</button>
-  </div>
-
-  <h2>Pretraga</h2>
-  <form class="row" onsubmit="search(); return false;">
-    <input id="q" placeholder="Šta tražite?">
-    <button class="main" type="submit">Traži</button>
-  </form>
-  <div id="msg"></div>
-  <div id="results"></div>
+  <!-- NALOG -->
+  <section id="tab-account" class="tab">
+    <h2>Nalog</h2>
+    <div id="account" class="muted">Proveravam…</div>
+    <div id="login" style="display:none; margin-top:12px">
+      <div>1. Pritisnite dugme ispod i prijavite se Google nalogom.</div>
+      <div style="margin-top:6px">2. Kad Google zatraži kod, upišite:</div>
+      <div id="code" class="code"></div>
+      <a id="codeLink" class="btn accent" target="_blank">Otvori Google prijavu</a>
+    </div>
+    <div id="logged" style="display:none">
+      <div class="acct"><div id="avatar" class="avatar"></div><div><b id="accName"></b><div class="muted" style="font-size:13px">Prijavljeni ste</div></div></div>
+      <button class="btn wide" style="width:100%" onclick="logout()">Odjavi se</button>
+    </div>
+  </section>
 </main>
+
+<nav aria-label="Glavni meni">
+  <div class="in">
+    <button class="on" data-tab="remote" onclick="showTab('remote')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v.01M10 11h4M10 15h4"/></svg>Daljinski</button>
+    <button data-tab="queue" onclick="showTab('queue')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Red<span id="qBadge" class="badge" style="display:none"></span></span></button>
+    <button data-tab="search" onclick="showTab('search')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>Pretraga</button>
+    <button data-tab="account" onclick="showTab('account')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Nalog</button>
+  </div>
+</nav>
 
 <script>
 function $(id) { return document.getElementById(id); }
 function esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+function getJson(u) { return fetch(u).then(function (r) { return r.json(); }); }
 
-function cmd(c) { fetch('/api/cmd?c=' + c); }
+var ICON_PLAY = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+var ICON_ADD = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+var ICON_X = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+function videoId(url) {
+  if (!url) return null;
+  var m = url.match(/(?:v=|\/shorts\/|youtu\.be\/|\/live\/)([A-Za-z0-9_-]{6,})/);
+  return m ? m[1] : null;
+}
+function thumbUrl(url) { var id = videoId(url); return id ? 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg' : ''; }
+function fmt(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
+}
+function toast(t) { $('msg').textContent = t; }
+
+// ---------- Kartice ----------
+function showTab(name) {
+  ['remote', 'queue', 'search', 'account'].forEach(function (n) {
+    $('tab-' + n).className = 'tab' + (n === name ? ' on' : '');
+  });
+  var bs = document.querySelectorAll('nav button');
+  for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].getAttribute('data-tab') === name ? 'on' : '';
+  window.scrollTo(0, 0);
+  if (name === 'queue') { lastQueue = ''; loadQueue(); }
+}
+
+// ---------- Komande ----------
+function cmd(c) { fetch('/api/cmd?c=' + c); setTimeout(refresh, 400); }
+function setQuality(q) { markQuality(q); cmd('q' + q); }
+function markQuality(q) {
+  var bs = $('quality').querySelectorAll('button');
+  for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].getAttribute('data-q') === String(q) ? 'on' : '';
+}
+function setTrack(i) { fetch('/api/track?i=' + i); }
 
 function play(url) {
   if (!url) return;
-  $('msg').textContent = 'Šaljem na TV…';
+  toast('Šaljem na TV…');
   fetch('/api/play?url=' + encodeURIComponent(url)).then(function () {
-    $('msg').textContent = 'Poslato na TV.';
+    toast('Pušta se na TV-u.');
+    showTab('remote');
+    setTimeout(refresh, 800);
   });
 }
-
-function setTrack(i) { fetch('/api/track?i=' + i); }
-
 function enqueue(url, title) {
   if (!url) return;
   fetch('/api/queue/add?url=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(title || ''))
-    .then(function () { $('msg').textContent = 'Dodato u red.'; loadQueue(); });
+    .then(function () { toast('Dodato u red.'); lastQueue = ''; loadQueue(); });
+}
+function removeFromQueue(i) { fetch('/api/queue/remove?i=' + i).then(function () { lastQueue = ''; loadQueue(); }); }
+function clearQueue() { fetch('/api/queue/clear').then(function () { lastQueue = ''; loadQueue(); }); }
+
+// ---------- Spisak snimaka ----------
+function row(it, opts) {
+  var r = document.createElement('div');
+  r.className = 'item';
+  var dur = it.duration || '';
+  var isLive = dur === 'UŽIVO';
+  var isDate = /^\d{4}-\d{2}-\d{2}$/.test(dur);
+  var sub = esc(it.channel || '');
+  if (isDate) sub += (sub ? ' · ' : '') + dur.substr(8, 2) + '.' + dur.substr(5, 2) + '.';
+  var badge = (!dur || isDate) ? '' : '<span class="' + (isLive ? 'lv' : '') + '">' + esc(dur) + '</span>';
+  var th = thumbUrl(it.url);
+  r.innerHTML = (opts.num ? '<div class="num">' + opts.num + '</div>' : '') +
+    '<div class="t"' + (th ? ' style="background-image:url(\'' + th + '\')"' : '') + '>' + badge + '</div>' +
+    '<div class="info"><b>' + esc(it.title) + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+  var acts = document.createElement('div');
+  acts.className = 'acts';
+  var p = document.createElement('button');
+  p.className = 'ib accent'; p.innerHTML = ICON_PLAY; p.setAttribute('aria-label', 'Pusti na TV-u');
+  p.onclick = function () { if (opts.onPlay) opts.onPlay(); play(it.url); };
+  acts.appendChild(p);
+  var s = document.createElement('button');
+  s.className = 'ib';
+  if (opts.remove) { s.innerHTML = ICON_X; s.setAttribute('aria-label', 'Ukloni iz reda'); s.onclick = opts.remove; }
+  else { s.innerHTML = ICON_ADD; s.setAttribute('aria-label', 'Dodaj u red'); s.onclick = function () { enqueue(it.url, it.title); }; }
+  acts.appendChild(s);
+  r.appendChild(acts);
+  return r;
 }
 
-function removeFromQueue(i) { fetch('/api/queue/remove?i=' + i).then(loadQueue); }
-function clearQueue() { fetch('/api/queue/clear').then(loadQueue); }
+function render(list) {
+  $('results').innerHTML = '';
+  if (list.error) { toast('Greška: ' + list.error); return; }
+  toast(list.length ? '' : 'Nema rezultata.');
+  list.forEach(function (it) { $('results').appendChild(row(it, {})); });
+}
 
+function setChip(kind) {
+  $('chipSubs').className = 'chip' + (kind === 'subs' ? ' on' : '');
+  $('chipLiked').className = 'chip' + (kind === 'liked' ? ' on' : '');
+}
+
+function go() {
+  var q = $('q').value.trim();
+  if (!q) return;
+  $('q').blur();
+  setChip('');
+  if (videoId(q) && /youtu/.test(q)) { // nalepljen link
+    $('results').innerHTML = '';
+    toast('');
+    $('results').appendChild(row({ title: 'Nalepljen snimak', url: q, channel: q }, {}));
+    return;
+  }
+  toast('Tražim…');
+  $('results').innerHTML = '';
+  getJson('/api/search?q=' + encodeURIComponent(q)).then(render)
+    .catch(function () { toast('TV ne odgovara.'); });
+}
+
+function feed(kind) {
+  setChip(kind);
+  toast(kind === 'subs' ? 'Učitavam pretplate… (prvi put do jedan minut)' : 'Učitavam…');
+  $('results').innerHTML = '';
+  getJson('/api/feed?kind=' + kind).then(render)
+    .catch(function () { toast('TV ne odgovara.'); });
+}
+
+// ---------- Red ----------
 var lastQueue = '';
 function loadQueue() {
-  fetch('/api/queue').then(function (r) { return r.json(); }).then(function (list) {
+  getJson('/api/queue').then(function (list) {
+    $('qBadge').style.display = list.length ? 'inline-block' : 'none';
+    $('qBadge').textContent = list.length;
     var key = JSON.stringify(list);
     if (key === lastQueue) return;
     lastQueue = key;
     var box = $('queue');
     box.innerHTML = '';
-    if (!list.length) { box.innerHTML = '<div style="color:#A9ADB5">Red je prazan.</div>'; return; }
+    if (!list.length) {
+      box.innerHTML = '<div class="muted">Red je prazan. U Pretrazi pritisnite + pored snimka da ga dodate.</div>';
+      return;
+    }
     list.forEach(function (it, i) {
-      var row = document.createElement('div');
-      row.className = 'item';
-      row.innerHTML = '<div><b>' + (i + 1) + '. ' + esc(it.title) + '</b></div>';
-      var b = document.createElement('button');
-      b.className = 'small';
-      b.textContent = '×';
-      b.setAttribute('aria-label', 'Ukloni iz reda');
-      b.onclick = function () { removeFromQueue(i); };
-      row.appendChild(b);
-      box.appendChild(row);
+      box.appendChild(row(it, {
+        num: i + 1,
+        onPlay: function () { removeFromQueue(i); },
+        remove: function () { removeFromQueue(i); }
+      }));
     });
   }).catch(function () {});
-}
-
-function search() {
-  var q = $('q').value.trim();
-  if (!q) return;
-  $('msg').textContent = 'Tražim…';
-  $('results').innerHTML = '';
-  fetch('/api/search?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(render)
-    .catch(function () { $('msg').textContent = 'TV ne odgovara.'; });
-}
-
-function feed(kind) {
-  $('msg').textContent = 'Učitavam…';
-  $('results').innerHTML = '';
-  fetch('/api/feed?kind=' + kind).then(function (r) { return r.json(); }).then(render)
-    .catch(function () { $('msg').textContent = 'TV ne odgovara.'; });
-}
-
-function render(list) {
-    if (list.error) { $('msg').textContent = 'Greška: ' + list.error; return; }
-    $('msg').textContent = list.length ? '' : 'Nema rezultata.';
-    list.forEach(function (it) {
-      var row = document.createElement('div');
-      row.className = 'item';
-      row.innerHTML = '<div><b>' + esc(it.title) + '</b><small>' + esc(it.channel) +
-        (it.duration ? ' · ' + esc(it.duration) : '') + '</small></div>';
-      var b = document.createElement('button');
-      b.className = 'main';
-      b.textContent = 'Pusti';
-      b.onclick = function () { play(it.url); };
-      row.appendChild(b);
-      var q = document.createElement('button');
-      q.textContent = '+ Red';
-      q.onclick = function () { enqueue(it.url, it.title); };
-      row.appendChild(q);
-      $('results').appendChild(row);
-    });
 }
 
 // ---------- Prijava ----------
 var loginStarted = false;
 function startLogin() {
-  fetch('/api/login/start').then(function (r) { return r.json(); }).then(function (o) {
+  getJson('/api/login/start').then(function (o) {
     if (o.error) { $('account').textContent = 'Greška: ' + o.error; return; }
     loginStarted = true;
     $('code').textContent = o.user_code;
     $('codeLink').href = o.verification_url;
     $('login').style.display = 'block';
+    $('account').textContent = 'Čekam da potvrdite prijavu na Google stranici…';
   });
 }
-
 function logout() { fetch('/api/logout').then(checkAccount); }
 
 function checkAccount() {
-  fetch('/api/login/status').then(function (r) { return r.json(); }).then(function (s) {
-    if (!s.configured) {
-      $('account').textContent = 'Prijava još nije podešena (nedostaju Google ključevi).';
-      return;
-    }
+  getJson('/api/login/status').then(function (s) {
+    if (!s.configured) { $('account').textContent = 'Prijava još nije podešena (nedostaju Google ključevi).'; return; }
     if (s.state === 'ok') {
-      $('account').textContent = 'Prijavljeni ste' + (s.name ? ': ' + s.name : '') + '.';
+      $('account').style.display = 'none';
       $('login').style.display = 'none';
-      $('feeds').style.display = 'flex';
+      $('logged').style.display = 'block';
+      $('feedChips').style.display = 'flex';
+      $('accName').textContent = s.name || 'Vaš nalog';
+      $('avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
       loginStarted = false;
     } else {
-      $('feeds').style.display = 'none';
+      $('logged').style.display = 'none';
+      $('feedChips').style.display = 'none';
+      $('account').style.display = 'block';
       if (!loginStarted) {
-        $('account').innerHTML = 'Niste prijavljeni. <button class="main" onclick="startLogin()">Prijavi se</button>';
-      } else {
-        $('account').textContent = 'Čekam da potvrdite prijavu na Google stranici…';
+        $('account').innerHTML = '<p>Prijavite se da biste videli pretplate, kanale i snimke koji vam se sviđaju.</p>' +
+          '<button class="btn accent" onclick="startLogin()">Prijavi se</button>';
       }
     }
   }).catch(function () {});
 }
-setInterval(checkAccount, 4000);
-checkAccount();
 
-var lastTracks = '';
+// ---------- Stanje plejera ----------
+var lastTracks = '', lastThumb = '';
 function refresh() {
-  fetch('/api/state').then(function (r) { return r.json(); }).then(function (s) {
-    $('now').textContent = s.title ? ((s.playing ? '▶ ' : '⏸ ') + s.title) : 'Ništa se ne pušta.';
-    if (s.quality && document.activeElement !== $('quality')) $('quality').value = String(s.quality);
+  getJson('/api/state').then(function (s) {
+    $('dot').className = 'dot ok';
+    $('conn').textContent = 'Povezan sa TV-om';
+    $('nowTitle').textContent = s.title || 'Ništa se ne pušta.';
+    $('icPause').style.display = s.playing ? '' : 'none';
+    $('icPlay').style.display = s.playing ? 'none' : '';
+    var live = s.title && !s.duration;
+    $('liveTag').style.display = live ? 'block' : 'none';
+    $('pos').textContent = s.title ? fmt(s.position) : '0:00';
+    $('dur').textContent = live ? 'uživo' : (s.duration ? fmt(s.duration) : '');
+    $('prog').style.width = live ? '100%' : (s.duration ? Math.min(100, s.position * 100 / s.duration) + '%' : '0');
+    var th = s.title ? thumbUrl(s.url) : '';
+    if (th !== lastThumb) {
+      lastThumb = th;
+      $('thumb').style.backgroundImage = th ? "url('" + th + "')" : '';
+      $('thumb').className = 'thumb' + (th ? ' has' : '');
+    }
+    if (s.quality) markQuality(s.quality);
     var key = JSON.stringify(s.tracks) + s.track;
     if (key !== lastTracks) {
       lastTracks = key;
@@ -227,11 +413,17 @@ function refresh() {
         sel.appendChild(o);
       });
     }
-  }).catch(function () {});
+  }).catch(function () {
+    $('dot').className = 'dot';
+    $('conn').textContent = 'TV ne odgovara…';
+  });
 }
+
 setInterval(function () { refresh(); loadQueue(); }, 2000);
+setInterval(checkAccount, 4000);
 refresh();
 loadQueue();
+checkAccount();
 </script>
 </body>
 </html>
