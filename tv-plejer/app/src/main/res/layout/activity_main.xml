@@ -43,6 +43,38 @@
             android:layout_marginLeft="12dp" />
     </LinearLayout>
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="12dp">
+
+        <Button
+            android:id="@+id/subsBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Pretplate"
+            android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/likedBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="12dp"
+            android:text="Sviđa mi se"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/accountInfo"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginLeft="16dp"
+            android:layout_gravity="center_vertical"
+            android:textColor="#A9ADB5"
+            android:textSize="16sp" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/remoteInfo"
         android:layout_width="match_parent"
