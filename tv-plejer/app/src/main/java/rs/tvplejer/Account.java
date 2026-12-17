@@ -168,7 +168,7 @@ public final class Account {
         // Kanale pitamo po 6 odjednom, da bude brže na starom box-u
         token(c); // dozvolu uzimamo unapred, jednom
         final Exception[] firstError = new Exception[1];
-        final List<String[]> rows = Collections.synchronizedList(new ArrayList<>()); // {publishedAt, title, channel, videoId}
+        final List<String[]> rows = Collections.synchronizedList(new ArrayList<>()); // {publishedAt, title, channel, videoId, channelId}
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
         for (final String ch : channels) {
             if (!ch.startsWith("UC")) continue;
@@ -184,7 +184,8 @@ public final class Account {
                                 sn.optString("publishedAt", ""),
                                 sn.optString("title", ""),
                                 sn.optString("channelTitle", ""),
-                                sn.getJSONObject("resourceId").optString("videoId", "")});
+                                sn.getJSONObject("resourceId").optString("videoId", ""),
+                                sn.optString("channelId", ch)});
                     }
                 } catch (Exception e) {
                     synchronized (firstError) { if (firstError[0] == null) firstError[0] = e; }
@@ -205,10 +206,66 @@ public final class Account {
             it.channel = row[2];
             it.url = "https://www.youtube.com/watch?v=" + row[3];
             it.duration = row[0].length() >= 10 ? row[0].substring(0, 10) : "";
+            it.channelUrl = "https://www.youtube.com/channel/" + row[4];
             out.add(it);
             if (out.size() >= 60) break;
         }
         return out;
+    }
+
+    /** Kanal na koji ste pretplaćeni. */
+    public static final class Channel {
+        public String id, title, thumb;
+        public boolean fresh; // ima nov snimak
+        public String url() { return "https://www.youtube.com/channel/" + id; }
+    }
+
+    /** Svi kanali koje pratite: prvo oni sa novim snimkom, pa ostali po abecedi. */
+    public static List<Channel> channels(Context c) throws Exception {
+        List<Channel> out = new ArrayList<>();
+        String page = "";
+        for (int i = 0; i < 20; i++) { // do 1000 kanala
+            JSONObject r = api(c, "subscriptions?part=snippet,contentDetails&mine=true&order=alphabetical&maxResults=50" + page);
+            JSONArray items = r.optJSONArray("items");
+            if (items != null) {
+                for (int k = 0; k < items.length(); k++) {
+                    JSONObject o = items.getJSONObject(k);
+                    JSONObject sn = o.getJSONObject("snippet");
+                    Channel ch = new Channel();
+                    ch.id = sn.getJSONObject("resourceId").optString("channelId", "");
+                    ch.title = sn.optString("title", "");
+                    JSONObject th = sn.optJSONObject("thumbnails");
+                    if (th != null) {
+                        JSONObject t = th.optJSONObject("medium");
+                        if (t == null) t = th.optJSONObject("default");
+                        if (t != null) ch.thumb = t.optString("url", null);
+                    }
+                    JSONObject cd = o.optJSONObject("contentDetails");
+                    ch.fresh = cd != null && cd.optInt("newItemCount", 0) > 0;
+                    if (!ch.id.isEmpty()) out.add(ch);
+                }
+            }
+            String next = r.optString("nextPageToken", "");
+            if (next.isEmpty()) break;
+            page = "&pageToken=" + enc(next);
+        }
+        // Ako su pretplate već učitane: kanal sa snimkom iz poslednja 2 dana je "nov"
+        List<Yt.Item> feed = feedCache;
+        if (feed != null) {
+            String limit = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+                    .format(new java.util.Date(System.currentTimeMillis() - 2L * 24 * 3600 * 1000));
+            java.util.Set<String> recent = new java.util.HashSet<>();
+            for (Yt.Item it : feed) {
+                if (it.channelUrl != null && it.duration != null && it.duration.compareTo(limit) >= 0) {
+                    recent.add(it.channelUrl);
+                }
+            }
+            for (Channel ch : out) if (recent.contains(ch.url())) ch.fresh = true;
+        }
+        List<Channel> sorted = new ArrayList<>();
+        for (Channel ch : out) if (ch.fresh) sorted.add(ch);
+        for (Channel ch : out) if (!ch.fresh) sorted.add(ch);
+        return sorted;
     }
 
     private static List<Yt.Item> toItems(JSONArray items, boolean fromPlaylist) throws Exception {
@@ -222,6 +279,8 @@ public final class Account {
             it.channel = sn.optString("channelTitle", "");
             it.url = "https://www.youtube.com/watch?v=" + v.optString("id", "");
             it.duration = "";
+            String chId = sn.optString("channelId", "");
+            if (!chId.isEmpty()) it.channelUrl = "https://www.youtube.com/channel/" + chId;
             out.add(it);
         }
         return out;

@@ -2,6 +2,11 @@ package rs.tvplejer;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
@@ -42,10 +47,16 @@ final class ImageLoader {
         return s.isEmpty() ? null : s;
     }
 
-    static void load(final ImageView iv, final String url) {
-        iv.setTag(url);
+    static void load(final ImageView iv, final String url) { load(iv, url, false); }
+
+    /** Okrugla slika (za kanale). */
+    static void loadRound(final ImageView iv, final String url) { load(iv, url, true); }
+
+    private static void load(final ImageView iv, final String url, final boolean round) {
+        final String key = url == null ? null : (round ? url + "#okruglo" : url);
+        iv.setTag(key);
         if (url == null) { iv.setImageDrawable(null); return; }
-        Bitmap cached = cache.get(url);
+        Bitmap cached = cache.get(key);
         if (cached != null) { iv.setImageBitmap(cached); return; }
         iv.setImageDrawable(null);
         pool.execute(() -> {
@@ -54,14 +65,28 @@ final class ImageLoader {
                 c.setConnectTimeout(10000);
                 c.setReadTimeout(15000);
                 InputStream in = c.getInputStream();
-                final Bitmap bm = BitmapFactory.decodeStream(in);
+                Bitmap raw = BitmapFactory.decodeStream(in);
                 in.close();
                 c.disconnect();
-                if (bm == null) return;
-                cache.put(url, bm);
-                main.post(() -> { if (url.equals(iv.getTag())) iv.setImageBitmap(bm); });
+                if (raw == null) return;
+                final Bitmap bm = round ? circle(raw) : raw;
+                cache.put(key, bm);
+                main.post(() -> { if (key.equals(iv.getTag())) iv.setImageBitmap(bm); });
             } catch (Throwable ignored) { }
         });
+    }
+
+    private static Bitmap circle(Bitmap src) {
+        int w = src.getWidth(), h = src.getHeight(), size = Math.min(w, h);
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        BitmapShader shader = new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        Matrix m = new Matrix();
+        m.setTranslate(-(w - size) / 2f, -(h - size) / 2f);
+        shader.setLocalMatrix(m);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(shader);
+        new Canvas(out).drawCircle(size / 2f, size / 2f, size / 2f, p);
+        return out;
     }
 
     private ImageLoader() {}

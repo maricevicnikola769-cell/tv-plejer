@@ -26,6 +26,8 @@ public final class Yt {
 
     public static class Item {
         public String title, channel, url, duration;
+        public String channelUrl; // adresa kanala (za "Otvori kanal")
+        public String when;       // kada je objavljeno, npr. "pre 2 dana"
         @Override public String toString() { return title; }
     }
 
@@ -48,14 +50,7 @@ public final class Yt {
         List<Item> out = new ArrayList<>();
         for (InfoItem it : page.getItems()) {
             if (!(it instanceof StreamInfoItem)) continue;
-            StreamInfoItem s = (StreamInfoItem) it;
-            Item i = new Item();
-            i.title = s.getName();
-            i.channel = s.getUploaderName();
-            i.url = s.getUrl();
-            i.duration = s.getStreamType() == StreamType.LIVE_STREAM
-                    ? "UŽIVO" : formatDuration(s.getDuration());
-            out.add(i);
+            out.add(fromStream((StreamInfoItem) it));
         }
         return out;
     }
@@ -221,6 +216,19 @@ public final class Yt {
             name += " (original)";
         }
         return name;
+    }
+
+    /** Pretvara snimak iz NewPipe-a u našu stavku. */
+    public static Item fromStream(StreamInfoItem s) {
+        Item i = new Item();
+        i.title = s.getName();
+        i.channel = s.getUploaderName() == null ? "" : s.getUploaderName();
+        i.channelUrl = s.getUploaderUrl();
+        i.url = s.getUrl();
+        i.duration = s.getStreamType() == StreamType.LIVE_STREAM
+                ? "UŽIVO" : formatDuration(s.getDuration());
+        try { i.when = s.getTextualUploadDate(); } catch (Exception ignored) { }
+        return i;
     }
 
     private static String formatDuration(long sec) {

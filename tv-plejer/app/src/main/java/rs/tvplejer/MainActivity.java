@@ -1,17 +1,14 @@
 package rs.tvplejer;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.KeyEvent;
-import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.GridView;
-import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -26,13 +23,15 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private final List<Yt.Item> items = new ArrayList<>();
-    private VideoAdapter adapter;
+    private final List<Account.Channel> channels = new ArrayList<>();
+    private VideoAdapter videoAdapter;
+    private ChannelAdapter channelAdapter;
     private EditText query;
     private TextView status, sectionTitle, remoteChip;
     private GridView grid;
     private View[] navs;
     private String section = "";
-    private boolean queueMode;
+    private boolean queueMode, channelMode;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -43,27 +42,34 @@ public class MainActivity extends Activity {
         sectionTitle = findViewById(R.id.sectionTitle);
         remoteChip = findViewById(R.id.remoteChip);
         grid = findViewById(R.id.results);
-        navs = new View[]{findViewById(R.id.navSubs), findViewById(R.id.navSearch),
+        navs = new View[]{findViewById(R.id.navSubs), findViewById(R.id.navChannels), findViewById(R.id.navSearch),
                 findViewById(R.id.navLiked), findViewById(R.id.navQueue), findViewById(R.id.navPhone)};
 
-        adapter = new VideoAdapter();
-        grid.setAdapter(adapter);
+        videoAdapter = new VideoAdapter(this, items, true);
+        channelAdapter = new ChannelAdapter(this, channels);
+        grid.setAdapter(videoAdapter);
         grid.setOnItemClickListener((p, v, pos, id) -> {
+            if (channelMode) {
+                Account.Channel ch = channels.get(pos);
+                ChannelActivity.open(this, ch.url(), ch.title);
+                return;
+            }
             Yt.Item it = items.get(pos);
             if (queueMode) PlayQueue.remove(pos);
             PlayerActivity.play(this, it.url);
         });
-        // Dugo pritisnut OK: dodaj u red za puštanje
-        grid.setOnItemLongClickListener((p, v, pos, id) -> { addToQueue(pos); return true; });
+        // Dugo pritisnut OK ili MENU: izbor (red, kanal…)
+        grid.setOnItemLongClickListener((p, v, pos, id) -> { showMenu(pos); return true; });
         grid.setOnKeyListener((v, code, ev) -> {
             if (code == KeyEvent.KEYCODE_MENU && ev.getAction() == KeyEvent.ACTION_UP) {
-                addToQueue(grid.getSelectedItemPosition());
+                showMenu(grid.getSelectedItemPosition());
                 return true;
             }
             return false;
         });
 
         findViewById(R.id.navSubs).setOnClickListener(v -> loadFeed("subs"));
+        findViewById(R.id.navChannels).setOnClickListener(v -> showChannels());
         findViewById(R.id.navLiked).setOnClickListener(v -> loadFeed("liked"));
         findViewById(R.id.navQueue).setOnClickListener(v -> showQueue());
         findViewById(R.id.navPhone).setOnClickListener(v -> showConnect());
@@ -110,11 +116,43 @@ public class MainActivity extends Activity {
         for (View n : navs) n.setActivated(n.getId() == navId);
     }
 
-    private void addToQueue(int pos) {
-        if (queueMode || pos < 0 || pos >= items.size()) return;
-        Yt.Item it = items.get(pos);
-        PlayQueue.add(it.url, it.title);
-        Toast.makeText(this, "Dodato u red (" + PlayQueue.size() + "): " + it.title, Toast.LENGTH_SHORT).show();
+    /** Izbor za snimak: pusti, dodaj u red / ukloni iz reda, otvori kanal. */
+    private void showMenu(final int pos) {
+        if (channelMode || pos < 0 || pos >= items.size()) return;
+        final Yt.Item it = items.get(pos);
+        final boolean hasChannel = it.channelUrl != null && !it.channelUrl.isEmpty();
+        List<String> opts = new ArrayList<>();
+        opts.add("Pusti");
+        opts.add(queueMode ? "Ukloni iz reda" : "Dodaj u red");
+        if (hasChannel) opts.add("Otvori kanal" + (it.channel == null || it.channel.isEmpty() ? "" : ": " + it.channel));
+        new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK)
+                .setTitle(it.title)
+                .setItems(opts.toArray(new String[0]), (d, which) -> {
+                    if (which == 0) {
+                        if (queueMode) PlayQueue.remove(pos);
+                        PlayerActivity.play(this, it.url);
+                    } else if (which == 1) {
+                        if (queueMode) {
+                            PlayQueue.remove(pos);
+                            showQueue();
+                        } else {
+                            PlayQueue.add(it.url, it.title);
+                            Toast.makeText(this, "Dodato u red (" + PlayQueue.size() + "): " + it.title,
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    } else {
+                        ChannelActivity.open(this, it.channelUrl, it.channel);
+                    }
+                })
+                .show();
+    }
+
+    private void useVideoGrid() {
+        channelMode = false;
+        if (grid.getAdapter() != videoAdapter) {
+            grid.setNumColumns(4);
+            grid.setAdapter(videoAdapter);
+        }
     }
 
     /** Pretplate ili snimci koji vam se sviđaju (traži prijavu). */
@@ -129,11 +167,46 @@ public class MainActivity extends Activity {
         section = title;
         queueMode = false;
         sectionTitle.setText(title);
+        status.setVisibility(View.VISIBLE);
         status.setText("Učitavam…");
         bg.execute(() -> {
             try {
                 List<Yt.Item> found = liked ? Account.liked(this) : Account.subscriptionsFeed(this);
                 runOnUiThread(() -> { if (title.equals(section)) showItems(title, found, null); });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("Greška: " + e.getMessage()));
+            }
+        });
+    }
+
+    /** Svi kanali koje pratite. */
+    private void showChannels() {
+        select(R.id.navChannels);
+        final String title = "Moji kanali";
+        if (!Account.loggedIn(this)) {
+            showItems(title, new ArrayList<>(), "Prvo se prijavite: TV daljinski na telefonu → Prijavi se.");
+            return;
+        }
+        section = title;
+        queueMode = false;
+        sectionTitle.setText(title);
+        status.setVisibility(View.VISIBLE);
+        status.setText("Učitavam kanale…");
+        bg.execute(() -> {
+            try {
+                final List<Account.Channel> found = Account.channels(this);
+                runOnUiThread(() -> {
+                    if (!title.equals(section)) return;
+                    channelMode = true;
+                    channels.clear();
+                    channels.addAll(found);
+                    grid.setNumColumns(6);
+                    grid.setAdapter(channelAdapter);
+                    channelAdapter.notifyDataSetChanged();
+                    sectionTitle.setText(title + "  (" + found.size() + ")");
+                    status.setText(found.isEmpty() ? "Ne pratite nijedan kanal." : "Tačka znači da kanal ima nov snimak.");
+                    if (!found.isEmpty()) grid.setSelection(0);
+                });
             } catch (Exception e) {
                 runOnUiThread(() -> status.setText("Greška: " + e.getMessage()));
             }
@@ -154,7 +227,7 @@ public class MainActivity extends Activity {
             list.add(it);
         }
         showItems("Red za puštanje", list,
-                list.isEmpty() ? "Red je prazan. Na snimku dugo pritisnite OK (ili MENU) da ga dodate u red." : null);
+                list.isEmpty() ? "Red je prazan. Na snimku pritisnite MENU (ili dugo OK) → Dodaj u red." : null);
         queueMode = true;
     }
 
@@ -171,12 +244,13 @@ public class MainActivity extends Activity {
     }
 
     private void showItems(String title, List<Yt.Item> found, String message) {
+        useVideoGrid();
         section = title;
         queueMode = false;
         sectionTitle.setText(title);
         items.clear();
         items.addAll(found);
-        adapter.notifyDataSetChanged();
+        videoAdapter.notifyDataSetChanged();
         status.setText(message != null ? message : (found.isEmpty() ? "Nema rezultata." : ""));
         status.setVisibility(status.getText().length() == 0 ? View.GONE : View.VISIBLE);
         if (!found.isEmpty()) grid.setSelection(0);
@@ -206,32 +280,5 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> status.setText("Greška pri pretrazi: " + e.getMessage()));
             }
         });
-    }
-
-    /** Kartica snimka: sličica, trajanje, naslov i kanal. */
-    private final class VideoAdapter extends BaseAdapter {
-        @Override public int getCount() { return items.size(); }
-        @Override public Object getItem(int i) { return items.get(i); }
-        @Override public long getItemId(int i) { return i; }
-
-        @Override
-        public View getView(int pos, View v, ViewGroup parent) {
-            if (v == null) v = LayoutInflater.from(MainActivity.this).inflate(R.layout.item_video, parent, false);
-            Yt.Item it = items.get(pos);
-            String d = it.duration == null ? "" : it.duration;
-            boolean live = d.equals("UŽIVO");
-            boolean date = d.matches("\\d{4}-\\d{2}-\\d{2}");
-            ((TextView) v.findViewById(R.id.title)).setText(it.title);
-            String ch = it.channel == null ? "" : it.channel;
-            if (date) ch = ch + "  ·  " + d.substring(8, 10) + "." + d.substring(5, 7) + "." + d.substring(0, 4) + ".";
-            ((TextView) v.findViewById(R.id.subtitle)).setText(ch);
-            v.findViewById(R.id.live).setVisibility(live ? View.VISIBLE : View.GONE);
-            TextView len = v.findViewById(R.id.len);
-            boolean showLen = !live && !date && !d.isEmpty();
-            len.setVisibility(showLen ? View.VISIBLE : View.GONE);
-            len.setText(d);
-            ImageLoader.load((ImageView) v.findViewById(R.id.thumb), ImageLoader.thumbFor(it.url));
-            return v;
-        }
     }
 }
