@@ -59,7 +59,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TvPlejer-apk
-          path: tv-plejer/app/build/outputs/apk/release/*.apk
+          path: |
+            tv-plejer/app/build/outputs/apk/release/*.apk
+            tv-plejer/phone/build/outputs/apk/release/*.apk
 
       - name: Objavi izdanje (za automatsko ažuriranje)
         if: steps.np.outputs.build == 'true'
@@ -67,6 +69,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp tv-plejer/app/build/outputs/apk/release/app-release.apk TvPlejer.apk
-          gh release create "v${{ github.run_number }}" TvPlejer.apk \
+          cp tv-plejer/phone/build/outputs/apk/release/phone-release.apk TvDaljinski.apk
+          gh release create "v${{ github.run_number }}" TvPlejer.apk TvDaljinski.apk \
             --title "TV plejer 1.${{ github.run_number }}" \
             --notes "Automatski napravljeno." --latest
