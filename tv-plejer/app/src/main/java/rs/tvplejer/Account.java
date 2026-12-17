@@ -30,8 +30,19 @@ public final class Account {
     private static volatile String accessToken;
     private static volatile long accessTokenUntil;
 
+    /** Ključevi iz GitHub "Secrets", bez slučajnih razmaka i novih redova. */
+    private static String cid() { return BuildConfig.GOOGLE_CLIENT_ID.trim(); }
+    private static String csec() { return BuildConfig.GOOGLE_CLIENT_SECRET.trim(); }
+
+    /** Za proveru: početak i kraj Client ID-ja (Client ID nije tajna). */
+    public static String clientIdHint() {
+        String id = cid();
+        if (id.length() < 20) return id + " (dužina " + id.length() + ")";
+        return id.substring(0, 15) + "…" + id.substring(id.length() - 30) + " (dužina " + id.length() + ")";
+    }
+
     public static boolean configured() {
-        return !BuildConfig.GOOGLE_CLIENT_ID.isEmpty() && !BuildConfig.GOOGLE_CLIENT_SECRET.isEmpty();
+        return !cid().isEmpty() && !csec().isEmpty();
     }
 
     public static boolean loggedIn(Context c) {
@@ -56,7 +67,7 @@ public final class Account {
             return pendingJson();
         }
         JSONObject r = post("https://oauth2.googleapis.com/device/code",
-                "client_id=" + enc(BuildConfig.GOOGLE_CLIENT_ID) + "&scope=" + enc(SCOPE));
+                "client_id=" + enc(cid()) + "&scope=" + enc(SCOPE));
         pendingDeviceCode = r.getString("device_code");
         pendingUserCode = r.getString("user_code");
         pendingUrl = r.optString("verification_url", "https://www.google.com/device");
@@ -80,8 +91,8 @@ public final class Account {
         if (pendingDeviceCode == null || System.currentTimeMillis() > pendingUntil) return "none";
         try {
             JSONObject r = post("https://oauth2.googleapis.com/token",
-                    "client_id=" + enc(BuildConfig.GOOGLE_CLIENT_ID)
-                            + "&client_secret=" + enc(BuildConfig.GOOGLE_CLIENT_SECRET)
+                    "client_id=" + enc(cid())
+                            + "&client_secret=" + enc(csec())
                             + "&device_code=" + enc(pendingDeviceCode)
                             + "&grant_type=" + enc("urn:ietf:params:oauth:grant-type:device_code"));
             if (r.has("access_token")) {
@@ -203,8 +214,8 @@ public final class Account {
         String refresh = prefs(c).getString("refresh", null);
         if (refresh == null) throw new Exception("Niste prijavljeni.");
         JSONObject r = post("https://oauth2.googleapis.com/token",
-                "client_id=" + enc(BuildConfig.GOOGLE_CLIENT_ID)
-                        + "&client_secret=" + enc(BuildConfig.GOOGLE_CLIENT_SECRET)
+                "client_id=" + enc(cid())
+                        + "&client_secret=" + enc(csec())
                         + "&refresh_token=" + enc(refresh)
                         + "&grant_type=refresh_token");
         accessToken = r.getString("access_token");
@@ -237,7 +248,10 @@ public final class Account {
         }
         con.disconnect();
         String body = bos.toString("UTF-8");
-        if (code >= 400) throw new Exception("Google greška " + code + ": " + body);
+        if (code >= 400) {
+            String hint = body.contains("invalid_client") ? "\nClient ID u aplikaciji: " + clientIdHint() : "";
+            throw new Exception("Google greška " + code + ": " + body + hint);
+        }
         return new JSONObject(body);
     }
 
