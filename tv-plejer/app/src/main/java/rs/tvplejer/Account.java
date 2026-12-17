@@ -56,6 +56,7 @@ public final class Account {
     public static void logout(Context c) {
         prefs(c).edit().clear().apply();
         accessToken = null;
+        feedCache = null;
     }
 
     // ---------- Prijava ----------
@@ -129,8 +130,18 @@ public final class Account {
         return toItems(r.optJSONArray("items"), false);
     }
 
-    /** Najnoviji snimci sa kanala na koje ste pretplaćeni. */
-    public static List<Yt.Item> subscriptionsFeed(Context c) throws Exception {
+    private static List<Yt.Item> feedCache;
+    private static long feedCacheAt;
+
+    /** Najnoviji snimci sa kanala na koje ste pretplaćeni (pamti se 10 minuta). */
+    public static synchronized List<Yt.Item> subscriptionsFeed(Context c) throws Exception {
+        if (feedCache != null && System.currentTimeMillis() - feedCacheAt < 10 * 60 * 1000) return feedCache;
+        feedCache = loadSubscriptionsFeed(c);
+        feedCacheAt = System.currentTimeMillis();
+        return feedCache;
+    }
+
+    private static List<Yt.Item> loadSubscriptionsFeed(Context c) throws Exception {
         List<String> channels = new ArrayList<>();
         String page = "";
         for (int i = 0; i < 4; i++) { // do 200 kanala
@@ -147,24 +158,31 @@ public final class Account {
             page = "&pageToken=" + enc(next);
         }
 
-        final List<String[]> rows = new ArrayList<>(); // {publishedAt, title, channel, videoId}
-        for (String ch : channels) {
+        // Kanale pitamo po 6 odjednom, da bude brže na starom box-u
+        final List<String[]> rows = Collections.synchronizedList(new ArrayList<>()); // {publishedAt, title, channel, videoId}
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
+        for (final String ch : channels) {
             if (!ch.startsWith("UC")) continue;
-            String uploads = "UU" + ch.substring(2);
-            try {
-                JSONObject r = api(c, "playlistItems?part=snippet&maxResults=3&playlistId=" + enc(uploads));
-                JSONArray items = r.optJSONArray("items");
-                if (items == null) continue;
-                for (int k = 0; k < items.length(); k++) {
-                    JSONObject sn = items.getJSONObject(k).getJSONObject("snippet");
-                    rows.add(new String[]{
-                            sn.optString("publishedAt", ""),
-                            sn.optString("title", ""),
-                            sn.optString("channelTitle", ""),
-                            sn.getJSONObject("resourceId").optString("videoId", "")});
-                }
-            } catch (Exception ignored) { }
+            final String uploads = "UU" + ch.substring(2);
+            pool.execute(() -> {
+                try {
+                    JSONObject r = api(c, "playlistItems?part=snippet&maxResults=3&playlistId=" + enc(uploads));
+                    JSONArray items = r.optJSONArray("items");
+                    if (items == null) return;
+                    for (int k = 0; k < items.length(); k++) {
+                        JSONObject sn = items.getJSONObject(k).getJSONObject("snippet");
+                        rows.add(new String[]{
+                                sn.optString("publishedAt", ""),
+                                sn.optString("title", ""),
+                                sn.optString("channelTitle", ""),
+                                sn.getJSONObject("resourceId").optString("videoId", "")});
+                    }
+                } catch (Exception ignored) { }
+            });
         }
+        pool.shutdown();
+        pool.awaitTermination(90, java.util.concurrent.TimeUnit.SECONDS);
+
         Collections.sort(rows, (a, b) -> b[0].compareTo(a[0]));
 
         List<Yt.Item> out = new ArrayList<>();
