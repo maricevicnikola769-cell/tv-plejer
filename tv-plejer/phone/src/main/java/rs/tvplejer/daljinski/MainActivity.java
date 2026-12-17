@@ -3,6 +3,8 @@ package rs.tvplejer.daljinski;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Color;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
@@ -59,6 +61,18 @@ public class MainActivity extends Activity {
                             + "Tražim ponovo… (dodirnite ovde za ručni unos adrese)");
                     startDiscovery();
                 }
+            }
+
+            // Linkove van TV-a (npr. Google prijava) otvaramo u pregledaču,
+            // jer Google ne dozvoljava prijavu unutar aplikacija
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if (loadedHost != null && loadedHost.equals(u.getAuthority())) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception ignored) { }
+                return true;
             }
 
             @Override
