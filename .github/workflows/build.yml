@@ -52,6 +52,9 @@ jobs:
       - name: Sastavi APK
         if: steps.np.outputs.build == 'true'
         working-directory: tv-plejer
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: gradle assembleRelease --stacktrace
 
       - name: Sacuvaj APK
