@@ -45,6 +45,8 @@ public class PlayerActivity extends Activity {
     private int trackIndex = 0;
     private String loadingUrl;
     private boolean destroyed = false;
+    /** Pozicija od koje treba nastaviti posle ponovnog učitavanja (npr. promena kvaliteta). */
+    private long resumeAtMs = 0;
     /** Koliko puta smo za trenutni snimak ponovo pokusali posle greske 403. */
     private int retry = 0;
     private static final int MAX_RETRY = 2;
@@ -158,7 +160,9 @@ public class PlayerActivity extends Activity {
                     if (destroyed || !url.equals(loadingUrl)) return;
                     playback = p;
                     trackIndex = p.tracks.isEmpty() ? 0 : Yt.preferredTrack(p.tracks);
-                    start(0);
+                    long at = resumeAtMs;
+                    resumeAtMs = 0;
+                    start(at);
                     String msg = p.title;
                     if (p.hlsUrl != null) msg += "\n● UŽIVO";
                     if (mode != Yt.MODE_NORMAL) msg += "\n(slabiji kvalitet, YouTube je odbio prvi format)";
@@ -235,6 +239,44 @@ public class PlayerActivity extends Activity {
 
     // ---------- Jezik zvuka ----------
 
+    private void showMenu() {
+        String[] items = {"Jezik zvuka", "Kvalitet: " + Yt.MAX_HEIGHT + "p"};
+        new AlertDialog.Builder(this)
+                .setTitle("Podešavanja")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) chooseTrackDialog(); else chooseQualityDialog();
+                })
+                .show();
+    }
+
+    private void chooseQualityDialog() {
+        final int[] heights = {360, 480, 720};
+        String[] names = {"360p (najglađe)", "480p", "720p (najoštrije)"};
+        int current = 1;
+        for (int i = 0; i < heights.length; i++) if (heights[i] == Yt.MAX_HEIGHT) current = i;
+        new AlertDialog.Builder(this)
+                .setTitle("Kvalitet slike")
+                .setSingleChoiceItems(names, current, (d, which) -> {
+                    d.dismiss();
+                    setQuality(heights[which]);
+                })
+                .show();
+    }
+
+    public void setQuality(int height) {
+        if (height == Yt.MAX_HEIGHT) return;
+        Yt.MAX_HEIGHT = height;
+        getSharedPreferences("podesavanja", MODE_PRIVATE).edit().putInt("kvalitet", height).apply();
+        showMessage("Kvalitet: " + height + "p", 3000);
+        // Ponovo učitaj trenutni snimak u novom kvalitetu, od istog mesta
+        if (loadingUrl != null && playback != null && playback.hlsUrl == null) {
+            String url = loadingUrl;
+            long pos = player.getCurrentPosition();
+            load(url);
+            resumeAtMs = pos;
+        }
+    }
+
     private void chooseTrackDialog() {
         if (playback == null || playback.tracks.size() < 2) {
             showMessage("Ovaj snimak ima samo jedan zvučni zapis.", 3000);
@@ -269,6 +311,9 @@ public class PlayerActivity extends Activity {
             case "fwd": player.seekTo(player.getCurrentPosition() + 10000); break;
             case "back": player.seekTo(Math.max(0, player.getCurrentPosition() - 10000)); break;
             case "next": playNext(); break;
+            case "q360": setQuality(360); break;
+            case "q480": setQuality(480); break;
+            case "q720": setQuality(720); break;
             case "stop": finish(); break;
             default: break;
         }
@@ -291,6 +336,7 @@ public class PlayerActivity extends Activity {
         o.put("position", player.getCurrentPosition() / 1000);
         o.put("duration", Math.max(0, player.getDuration()) / 1000);
         o.put("track", trackIndex);
+        o.put("quality", Yt.MAX_HEIGHT);
         JSONArray t = new JSONArray();
         if (playback != null) for (Yt.Track tr : playback.tracks) t.put(tr.name);
         o.put("tracks", t);
@@ -300,7 +346,7 @@ public class PlayerActivity extends Activity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            chooseTrackDialog();
+            showMenu();
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {

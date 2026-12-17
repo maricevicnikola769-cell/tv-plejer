@@ -21,7 +21,8 @@ import java.util.Map;
 /** Sve što pričamo sa YouTube-om ide kroz ovu klasu. */
 public final class Yt {
     /** Stari TV box-ovi glatko puštaju H.264 do 480p. */
-    public static final int MAX_HEIGHT = 480;
+    /** Najveća rezolucija videa; menja se u meniju (MENU → Kvalitet) i pamti se. */
+    public static volatile int MAX_HEIGHT = 480;
 
     public static class Item {
         public String title, channel, url, duration;

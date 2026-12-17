@@ -37,6 +37,8 @@ public class App extends MultiDexApplication {
         instance = this;
         installModernTls();
 
+        Yt.MAX_HEIGHT = getSharedPreferences("podesavanja", MODE_PRIVATE).getInt("kvalitet", 480);
+
         NewPipe.init(new HttpDownloader(),
                 new Localization("sr", "RS"),
                 new ContentCountry("RS"));
