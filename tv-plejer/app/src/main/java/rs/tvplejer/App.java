@@ -1,5 +1,7 @@
 package rs.tvplejer;
 
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -42,9 +44,31 @@ public class App extends MultiDexApplication {
         server = new RemoteServer(this, PORT);
         try {
             server.start();
+            announceOnNetwork();
         } catch (Exception e) {
             serverError = e.getClass().getSimpleName() + ": " + e.getMessage();
             Log.e(TAG, "Daljinski server nije pokrenut", e);
+        }
+    }
+
+    /** Javlja telefonima na kućnoj mreži da je TV plejer ovde (za aplikaciju TV daljinski). */
+    private void announceOnNetwork() {
+        try {
+            NsdServiceInfo info = new NsdServiceInfo();
+            info.setServiceName("TV plejer");
+            info.setServiceType("_tvplejer._tcp.");
+            info.setPort(PORT);
+            NsdManager nsd = (NsdManager) getSystemService(NSD_SERVICE);
+            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, new NsdManager.RegistrationListener() {
+                @Override public void onServiceRegistered(NsdServiceInfo i) { }
+                @Override public void onRegistrationFailed(NsdServiceInfo i, int e) {
+                    Log.e(TAG, "NSD registracija nije uspela: " + e);
+                }
+                @Override public void onServiceUnregistered(NsdServiceInfo i) { }
+                @Override public void onUnregistrationFailed(NsdServiceInfo i, int e) { }
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "NSD nije dostupan", t);
         }
     }
 

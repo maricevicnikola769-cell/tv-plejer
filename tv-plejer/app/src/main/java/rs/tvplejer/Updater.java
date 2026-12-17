@@ -41,7 +41,8 @@ public final class Updater {
                 JSONArray assets = rel.getJSONArray("assets");
                 for (int i = 0; i < assets.length(); i++) {
                     JSONObject as = assets.getJSONObject(i);
-                    if (as.getString("name").endsWith(".apk")) {
+                    // Izdanje sadrži i aplikaciju za telefon; ovde nam treba ona za TV
+                    if (as.getString("name").equals("TvPlejer.apk")) {
                         apkUrl = as.getString("browser_download_url");
                         break;
                     }
