@@ -3,6 +3,12 @@ name: Napravi APK
 on:
   push:
   workflow_dispatch:
+  # Svaki dan u 4:17 proverava da li postoji nova verzija NewPipe biblioteke
+  schedule:
+    - cron: '17 3 * * *'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -10,21 +16,57 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Proveri novu verziju NewPipe biblioteke
+        id: np
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILE=tv-plejer/app/build.gradle
+          LATEST=$(gh api repos/TeamNewPipe/NewPipeExtractor/releases/latest --jq .tag_name)
+          CURRENT=$(grep -o 'NewPipeExtractor:v[0-9.]*' $FILE | cut -d: -f2)
+          echo "Trenutna: $CURRENT, najnovija: $LATEST"
+          if [ -n "$LATEST" ] && [ "$LATEST" != "$CURRENT" ]; then
+            sed -i "s/NewPipeExtractor:$CURRENT/NewPipeExtractor:$LATEST/" $FILE
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git commit -am "Nova verzija NewPipe biblioteke: $LATEST"
+            git push
+            echo "build=true" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "build=false" >> $GITHUB_OUTPUT
+          else
+            echo "build=true" >> $GITHUB_OUTPUT
+          fi
+
       - uses: actions/setup-java@v4
+        if: steps.np.outputs.build == 'true'
         with:
           distribution: temurin
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.np.outputs.build == 'true'
         with:
           gradle-version: '8.9'
 
       - name: Sastavi APK
+        if: steps.np.outputs.build == 'true'
         working-directory: tv-plejer
         run: gradle assembleRelease --stacktrace
 
       - name: Sacuvaj APK
+        if: steps.np.outputs.build == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: TvPlejer-apk
           path: tv-plejer/app/build/outputs/apk/release/*.apk
+
+      - name: Objavi izdanje (za automatsko ažuriranje)
+        if: steps.np.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp tv-plejer/app/build/outputs/apk/release/app-release.apk TvPlejer.apk
+          gh release create "v${{ github.run_number }}" TvPlejer.apk \
+            --title "TV plejer 1.${{ github.run_number }}" \
+            --notes "Automatski napravljeno." --latest
