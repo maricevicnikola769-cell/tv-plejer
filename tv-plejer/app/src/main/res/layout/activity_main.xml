@@ -2,101 +2,167 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="#0F1115"
-    android:padding="32dp">
+    android:orientation="horizontal"
+    android:background="#0F1115">
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:layout_width="220dp"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:background="#15181D"
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
+        android:paddingTop="32dp"
+        android:paddingBottom="24dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingLeft="12dp"
+            android:paddingBottom="28dp">
+
+            <ImageView
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="@drawable/logo_tile"
+                android:scaleType="center"
+                android:src="@drawable/ic_logo" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="10dp"
+                android:text="TV plejer"
+                android:textColor="#F2F2F0"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="TV plejer"
-            android:textColor="#F2A93B"
-            android:textSize="26sp"
-            android:textStyle="bold"
-            android:layout_marginRight="24dp" />
+            android:id="@+id/navSubs"
+            style="@style/NavItem"
+            android:drawableLeft="@drawable/ic_subs"
+            android:text="Pretplate" />
+        <TextView
+            android:id="@+id/navSearch"
+            style="@style/NavItem"
+            android:drawableLeft="@drawable/ic_search"
+            android:text="Pretraga" />
+        <TextView
+            android:id="@+id/navLiked"
+            style="@style/NavItem"
+            android:drawableLeft="@drawable/ic_heart"
+            android:text="Sviđa mi se" />
+        <TextView
+            android:id="@+id/navQueue"
+            style="@style/NavItem"
+            android:drawableLeft="@drawable/ic_queue"
+            android:text="Red za puštanje" />
+        <TextView
+            android:id="@+id/navPhone"
+            style="@style/NavItem"
+            android:drawableLeft="@drawable/ic_phone"
+            android:text="Poveži telefon" />
 
-        <EditText
-            android:id="@+id/query"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="Pretražite snimke…"
-            android:singleLine="true"
-            android:imeOptions="actionSearch"
-            android:inputType="text"
-            android:textColor="#F2F2F0"
-            android:textColorHint="#A9ADB5"
-            android:textSize="20sp" />
-
-        <Button
-            android:id="@+id/searchBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Traži"
-            android:textSize="18sp"
-            android:layout_marginLeft="12dp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="12dp">
-
-        <Button
-            android:id="@+id/subsBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Pretplate"
-            android:textSize="18sp" />
-
-        <Button
-            android:id="@+id/likedBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="12dp"
-            android:text="Sviđa mi se"
-            android:textSize="18sp" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/accountInfo"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginLeft="16dp"
-            android:layout_gravity="center_vertical"
+            android:paddingLeft="12dp"
+            android:paddingRight="8dp"
             android:textColor="#A9ADB5"
-            android:textSize="16sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/remoteInfo"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:textColor="#A9ADB5"
-        android:textSize="16sp" />
-
-    <TextView
-        android:id="@+id/status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textColor="#F2F2F0"
-        android:textSize="18sp" />
-
-    <ListView
-        android:id="@+id/results"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
         android:layout_weight="1"
-        android:layout_marginTop="12dp"
-        android:divider="#262A31"
-        android:dividerHeight="1dp" />
+        android:orientation="vertical"
+        android:paddingLeft="40dp"
+        android:paddingRight="40dp"
+        android:paddingTop="32dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <EditText
+                android:id="@+id/query"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_weight="1"
+                android:background="@drawable/pill"
+                android:drawableLeft="@drawable/ic_search"
+                android:drawablePadding="12dp"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:hint="Pretražite snimke ili kanale…"
+                android:singleLine="true"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:textColor="#F2F2F0"
+                android:textColorHint="#A9ADB5"
+                android:textSize="17sp" />
+
+            <TextView
+                android:id="@+id/remoteChip"
+                android:layout_width="wrap_content"
+                android:layout_height="52dp"
+                android:layout_marginLeft="16dp"
+                android:background="@drawable/pill"
+                android:drawableLeft="@drawable/dot_green"
+                android:drawablePadding="10dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:gravity="center_vertical"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:textColor="#F2F2F0"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/sectionTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:textColor="#F2F2F0"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingExtra="4dp"
+            android:textColor="#A9ADB5"
+            android:textSize="16sp" />
+
+        <GridView
+            android:id="@+id/results"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="8dp"
+            android:numColumns="4"
+            android:stretchMode="columnWidth"
+            android:horizontalSpacing="14dp"
+            android:verticalSpacing="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="24dp"
+            android:clipToPadding="false"
+            android:listSelector="@drawable/card_selector"
+            android:drawSelectorOnTop="true" />
+    </LinearLayout>
 </LinearLayout>

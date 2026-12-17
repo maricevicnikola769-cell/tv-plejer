@@ -3,25 +3,72 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="14dp"
-    android:paddingBottom="14dp"
-    android:paddingLeft="16dp"
-    android:paddingRight="16dp">
+    android:padding="6dp">
+
+    <rs.tvplejer.Ratio169Frame
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/thumb_bg">
+
+        <ImageView
+            android:id="@+id/thumb"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:id="@+id/live"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|left"
+            android:layout_margin="8dp"
+            android:background="@drawable/badge_live"
+            android:paddingLeft="7dp"
+            android:paddingRight="7dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:text="UŽIVO"
+            android:textColor="#0F1115"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/len"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|right"
+            android:layout_margin="8dp"
+            android:background="@drawable/badge"
+            android:paddingLeft="6dp"
+            android:paddingRight="6dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:textColor="#F2F2F0"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </rs.tvplejer.Ratio169Frame>
 
     <TextView
         android:id="@+id/title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#F2F2F0"
-        android:textSize="20sp"
+        android:layout_marginTop="10dp"
+        android:ellipsize="end"
+        android:lines="2"
         android:maxLines="2"
-        android:ellipsize="end" />
+        android:textColor="#F2F2F0"
+        android:textSize="15sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/subtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:singleLine="true"
         android:textColor="#A9ADB5"
-        android:textSize="16sp" />
+        android:textSize="13sp" />
 </LinearLayout>
