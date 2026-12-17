@@ -1,0 +1,76 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'rs.tvplejer'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'rs.tvplejer'
+        // Android 4.4 KitKat
+        minSdk 19
+        targetSdk 34
+        // Svako pravljenje na GitHub-u dobija veći broj verzije
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+        multiDexEnabled true
+    }
+
+    // Uvek isti ključ, da nova verzija može da se instalira preko stare
+    signingConfigs {
+        tvplejer {
+            storeFile file('tvplejer.keystore')
+            storePassword 'tvplejer123'
+            keyAlias 'tvplejer'
+            keyPassword 'tvplejer123'
+        }
+    }
+
+    buildTypes {
+        release {
+            // R8 obrađuje ceo program odjednom; to je potrebno za
+            // novu NewPipe biblioteku na Androidu 4.4 (Java "records").
+            minifyEnabled true
+            proguardFiles 'proguard-rules.pro'
+            signingConfig signingConfigs.tvplejer
+        }
+    }
+
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*',
+                         'META-INF/*.kotlin_module', 'META-INF/versions/9/previous-compilation-data.bin']
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    // Java 8+ biblioteke na starom Androidu
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.0.4'
+    implementation 'androidx.multidex:multidex:2.0.1'
+
+    // "Brava": izvlačenje snimaka sa YouTube-a (održava tim NewPipe)
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.27.1'
+
+    // Plejer (radi na Androidu 4.1+)
+    implementation 'com.google.android.exoplayer:exoplayer-core:2.18.7'
+    implementation 'com.google.android.exoplayer:exoplayer-ui:2.18.7'
+
+    // Mali veb server za daljinski na telefonu
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+
+    // Moderna, sigurna HTTPS veza na Androidu 4.4
+    implementation 'org.conscrypt:conscrypt-android:2.5.2'
+}
