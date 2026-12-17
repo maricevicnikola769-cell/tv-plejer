@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'rs.tvplejer.daljinski'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'rs.tvplejer.daljinski'
+        minSdk 21
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+
+    // Isti ključ kao TV plejer
+    signingConfigs {
+        tvplejer {
+            storeFile file('../app/tvplejer.keystore')
+            storePassword 'tvplejer123'
+            keyAlias 'tvplejer'
+            keyPassword 'tvplejer123'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.tvplejer
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
