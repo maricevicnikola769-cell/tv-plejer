@@ -23,6 +23,8 @@ public class App extends MultiDexApplication {
     private static App instance;
     private final Handler main = new Handler(Looper.getMainLooper());
     private RemoteServer server;
+    /** Ako daljinski server nije mogao da se pokrene, ovde piše zašto. */
+    public static volatile String serverError;
 
     public static App get() { return instance; }
     public void runOnMain(Runnable r) { main.post(r); }
@@ -41,6 +43,7 @@ public class App extends MultiDexApplication {
         try {
             server.start();
         } catch (Exception e) {
+            serverError = e.getClass().getSimpleName() + ": " + e.getMessage();
             Log.e(TAG, "Daljinski server nije pokrenut", e);
         }
     }

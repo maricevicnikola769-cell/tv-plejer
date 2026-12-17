@@ -20,8 +20,8 @@ import java.util.Map;
 
 /** Sve što pričamo sa YouTube-om ide kroz ovu klasu. */
 public final class Yt {
-    /** Stari TV box-ovi pouzdano dekodiraju samo H.264 do 720p. */
-    public static final int MAX_HEIGHT = 720;
+    /** Stari TV box-ovi glatko puštaju H.264 do 480p. */
+    public static final int MAX_HEIGHT = 480;
 
     public static class Item {
         public String title, channel, url, duration;
@@ -73,14 +73,17 @@ public final class Yt {
         try { audio = ex.getAudioStreams(); } catch (Exception e) { note(errors, "zvuk", e); }
         try { muxedList = ex.getVideoStreams(); } catch (Exception e) { note(errors, "video+zvuk", e); }
 
-        // 1) Video bez zvuka: H.264 (MP4), najviše 720p
-        VideoStream best = null;
+        // 1) Video bez zvuka: H.264 (MP4), najveći do MAX_HEIGHT;
+        //    ako takvog nema, najmanji H.264 koji postoji
+        VideoStream best = null, smallest = null;
         for (VideoStream v : videoOnly) {
             if (!usable(v.getDeliveryMethod(), v.isUrl())) continue;
             if (v.getFormat() != MediaFormat.MPEG_4) continue;
+            if (smallest == null || v.getHeight() < smallest.getHeight()) smallest = v;
             if (v.getHeight() > MAX_HEIGHT) continue;
             if (best == null || v.getHeight() > best.getHeight()) best = v;
         }
+        if (best == null) best = smallest;
 
         // 2) Zvučni zapisi, po jednom za svaki jezik (najbolji M4A)
         Map<String, AudioStream> byTrack = new LinkedHashMap<>();

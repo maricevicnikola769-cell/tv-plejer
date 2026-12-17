@@ -13,6 +13,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import com.google.android.exoplayer2.DefaultLoadControl;
 import com.google.android.exoplayer2.ExoPlayer;
 import com.google.android.exoplayer2.MediaItem;
 import com.google.android.exoplayer2.PlaybackException;
@@ -40,6 +41,7 @@ public class PlayerActivity extends Activity {
     private Yt.Playback playback;
     private int trackIndex = 0;
     private String loadingUrl;
+    private boolean destroyed = false;
 
     /** Pokreće snimak na TV-u (iz liste ili sa telefona). */
     public static void play(Context ctx, String url) {
@@ -71,11 +73,19 @@ public class PlayerActivity extends Activity {
         root.addView(overlay, lp);
         setContentView(root);
 
-        player = new ExoPlayer.Builder(this).build();
+        // Veći bafer: učitava do 2 minuta unapred, kreće posle 2,5 s
+        // (najviše 32 MB u memoriji, jer stari box ima malo RAM-a)
+        DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(30000, 120000, 2500, 5000)
+                .setTargetBufferBytes(32 * 1024 * 1024)
+                .build();
+        player = new ExoPlayer.Builder(this).setLoadControl(loadControl).build();
         view.setPlayer(player);
         player.addListener(new Player.Listener() {
             @Override public void onPlayerError(PlaybackException e) {
-                showMessage("Greška pri puštanju: " + e.getErrorCodeName(), 0);
+                Throwable c = e.getCause();
+                showMessage("Greška pri puštanju: " + e.getErrorCodeName()
+                        + (c != null ? "\n" + c.getClass().getSimpleName() + ": " + c.getMessage() : ""), 0);
             }
         });
         current = this;
@@ -91,6 +101,7 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
         if (current == this) current = null;
         player.release();
         bg.shutdownNow();
@@ -107,7 +118,8 @@ public class PlayerActivity extends Activity {
             try {
                 Yt.Playback p = Yt.resolve(url);
                 runOnUiThread(() -> {
-                    if (!url.equals(loadingUrl)) return;
+                    // Korisnik je u međuvremenu izašao ili pustio drugi snimak
+                    if (destroyed || !url.equals(loadingUrl)) return;
                     playback = p;
                     trackIndex = p.tracks.isEmpty() ? 0 : Yt.preferredTrack(p.tracks);
                     start(0);
@@ -117,7 +129,11 @@ public class PlayerActivity extends Activity {
                     showMessage(msg, 6000);
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> showMessage("Ne mogu da učitam snimak:\n" + e.getMessage(), 0));
+                runOnUiThread(() -> {
+                    if (!destroyed && url.equals(loadingUrl)) {
+                        showMessage("Ne mogu da učitam snimak:\n" + e.getMessage(), 0);
+                    }
+                });
             }
         });
     }

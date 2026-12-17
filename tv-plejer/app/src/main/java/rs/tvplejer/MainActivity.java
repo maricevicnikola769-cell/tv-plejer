@@ -64,9 +64,14 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         String url = Net.remoteUrl();
-        remoteInfo.setText(url == null
-                ? "Uređaj nije povezan na mrežu."
-                : "Daljinski na telefonu: u pregledaču otvorite  " + url);
+        if (App.serverError != null) {
+            remoteInfo.setText("Daljinski ne radi: " + App.serverError);
+        } else if (url == null) {
+            remoteInfo.setText("Uređaj nije povezan na mrežu.");
+        } else {
+            remoteInfo.setText("Daljinski na telefonu: u pregledaču otvorite  " + url);
+        }
+        Updater.checkOnce(this);
     }
 
     private void doSearch() {
