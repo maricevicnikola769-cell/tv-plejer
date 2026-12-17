@@ -46,6 +46,11 @@
             android:drawableLeft="@drawable/ic_subs"
             android:text="Pretplate" />
         <TextView
+            android:id="@+id/navChannels"
+            style="@style/NavItem"
+            android:drawableLeft="@drawable/ic_channels"
+            android:text="Kanali" />
+        <TextView
             android:id="@+id/navSearch"
             style="@style/NavItem"
             android:drawableLeft="@drawable/ic_search"
