@@ -134,11 +134,18 @@ public final class Account {
     private static long feedCacheAt;
 
     /** Najnoviji snimci sa kanala na koje ste pretplaćeni (pamti se 10 minuta). */
-    public static synchronized List<Yt.Item> subscriptionsFeed(Context c) throws Exception {
-        if (feedCache != null && System.currentTimeMillis() - feedCacheAt < 10 * 60 * 1000) return feedCache;
-        feedCache = loadSubscriptionsFeed(c);
-        feedCacheAt = System.currentTimeMillis();
-        return feedCache;
+    private static final Object FEED_LOCK = new Object();
+
+    public static List<Yt.Item> subscriptionsFeed(Context c) throws Exception {
+        synchronized (FEED_LOCK) {
+            if (feedCache != null && System.currentTimeMillis() - feedCacheAt < 10 * 60 * 1000) return feedCache;
+            List<Yt.Item> fresh = loadSubscriptionsFeed(c);
+            if (!fresh.isEmpty()) { // prazan spisak ne pamtimo
+                feedCache = fresh;
+                feedCacheAt = System.currentTimeMillis();
+            }
+            return fresh;
+        }
     }
 
     private static List<Yt.Item> loadSubscriptionsFeed(Context c) throws Exception {
@@ -159,6 +166,8 @@ public final class Account {
         }
 
         // Kanale pitamo po 6 odjednom, da bude brže na starom box-u
+        token(c); // dozvolu uzimamo unapred, jednom
+        final Exception[] firstError = new Exception[1];
         final List<String[]> rows = Collections.synchronizedList(new ArrayList<>()); // {publishedAt, title, channel, videoId}
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
         for (final String ch : channels) {
@@ -177,11 +186,14 @@ public final class Account {
                                 sn.optString("channelTitle", ""),
                                 sn.getJSONObject("resourceId").optString("videoId", "")});
                     }
-                } catch (Exception ignored) { }
+                } catch (Exception e) {
+                    synchronized (firstError) { if (firstError[0] == null) firstError[0] = e; }
+                }
             });
         }
         pool.shutdown();
         pool.awaitTermination(90, java.util.concurrent.TimeUnit.SECONDS);
+        if (rows.isEmpty() && firstError[0] != null) throw firstError[0];
 
         Collections.sort(rows, (a, b) -> b[0].compareTo(a[0]));
 
