@@ -36,19 +36,8 @@ public class RemoteServer extends NanoHTTPD {
 
                 case "/api/search": {
                     String q = p.get("q");
-                    JSONArray arr = new JSONArray();
-                    if (q != null && !q.trim().isEmpty()) {
-                        List<Yt.Item> items = Yt.search(q.trim());
-                        for (Yt.Item it : items) {
-                            JSONObject o = new JSONObject();
-                            o.put("title", it.title);
-                            o.put("channel", it.channel);
-                            o.put("duration", it.duration);
-                            o.put("url", it.url);
-                            arr.put(o);
-                        }
-                    }
-                    return json(arr.toString());
+                    if (q == null || q.trim().isEmpty()) return json("[]");
+                    return json(itemsJson(Yt.search(q.trim())));
                 }
 
                 case "/api/play": {
@@ -101,6 +90,28 @@ public class RemoteServer extends NanoHTTPD {
                     PlayQueue.clear();
                     return json("{\"ok\":true}");
 
+                case "/api/login/start":
+                    return json(Account.start().toString());
+
+                case "/api/login/status": {
+                    JSONObject o = new JSONObject();
+                    o.put("configured", Account.configured());
+                    o.put("state", Account.poll(ctx));
+                    o.put("name", Account.userName(ctx));
+                    return json(o.toString());
+                }
+
+                case "/api/logout":
+                    Account.logout(ctx);
+                    return json("{\"ok\":true}");
+
+                case "/api/feed": {
+                    String kind = p.get("kind");
+                    List<Yt.Item> items = "liked".equals(kind)
+                            ? Account.liked(ctx) : Account.subscriptionsFeed(ctx);
+                    return json(itemsJson(items));
+                }
+
                 case "/api/state":
                     return json(stateOnMain());
 
@@ -113,6 +124,19 @@ public class RemoteServer extends NanoHTTPD {
             return newFixedLengthResponse(Response.Status.INTERNAL_ERROR,
                     "application/json; charset=utf-8", err.toString());
         }
+    }
+
+    private static String itemsJson(List<Yt.Item> items) throws Exception {
+        JSONArray arr = new JSONArray();
+        for (Yt.Item it : items) {
+            JSONObject o = new JSONObject();
+            o.put("title", it.title);
+            o.put("channel", it.channel);
+            o.put("duration", it.duration);
+            o.put("url", it.url);
+            arr.put(o);
+        }
+        return arr.toString();
     }
 
     /** Stanje plejera čita se na glavnoj niti. */

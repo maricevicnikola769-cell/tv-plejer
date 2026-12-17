@@ -1,0 +1,251 @@
+package rs.tvplejer;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Prijava na Google nalog (zvanični OAuth "uređaj" način) i čitanje
+ * pretplata i snimaka koji vam se sviđaju preko zvaničnog YouTube Data API-ja.
+ */
+public final class Account {
+    private static final String SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+    private static final String PREFS = "nalog";
+
+    // Stanje prijave koja je u toku (kod koji korisnik upisuje na telefonu)
+    private static volatile String pendingUserCode, pendingUrl, pendingDeviceCode;
+    private static volatile long pendingUntil;
+    private static volatile String accessToken;
+    private static volatile long accessTokenUntil;
+
+    public static boolean configured() {
+        return !BuildConfig.GOOGLE_CLIENT_ID.isEmpty() && !BuildConfig.GOOGLE_CLIENT_SECRET.isEmpty();
+    }
+
+    public static boolean loggedIn(Context c) {
+        return prefs(c).getString("refresh", null) != null;
+    }
+
+    public static String userName(Context c) {
+        return prefs(c).getString("name", "");
+    }
+
+    public static void logout(Context c) {
+        prefs(c).edit().clear().apply();
+        accessToken = null;
+    }
+
+    // ---------- Prijava ----------
+
+    /** Počinje prijavu; vraća {user_code, verification_url}. */
+    public static synchronized JSONObject start() throws Exception {
+        if (!configured()) throw new Exception("Prijava nije podešena (nema Google ključeva).");
+        if (pendingUserCode != null && System.currentTimeMillis() < pendingUntil) {
+            return pendingJson();
+        }
+        JSONObject r = post("https://oauth2.googleapis.com/device/code",
+                "client_id=" + enc(BuildConfig.GOOGLE_CLIENT_ID) + "&scope=" + enc(SCOPE));
+        pendingDeviceCode = r.getString("device_code");
+        pendingUserCode = r.getString("user_code");
+        pendingUrl = r.optString("verification_url", "https://www.google.com/device");
+        pendingUntil = System.currentTimeMillis() + r.optLong("expires_in", 1800) * 1000;
+        return pendingJson();
+    }
+
+    private static JSONObject pendingJson() throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("user_code", pendingUserCode);
+        o.put("verification_url", pendingUrl);
+        return o;
+    }
+
+    /**
+     * Proverava da li je korisnik odobrio pristup na telefonu.
+     * Vraća "ok", "pending" ili "none".
+     */
+    public static synchronized String poll(Context c) {
+        if (loggedIn(c)) return "ok";
+        if (pendingDeviceCode == null || System.currentTimeMillis() > pendingUntil) return "none";
+        try {
+            JSONObject r = post("https://oauth2.googleapis.com/token",
+                    "client_id=" + enc(BuildConfig.GOOGLE_CLIENT_ID)
+                            + "&client_secret=" + enc(BuildConfig.GOOGLE_CLIENT_SECRET)
+                            + "&device_code=" + enc(pendingDeviceCode)
+                            + "&grant_type=" + enc("urn:ietf:params:oauth:grant-type:device_code"));
+            if (r.has("access_token")) {
+                accessToken = r.getString("access_token");
+                accessTokenUntil = System.currentTimeMillis() + (r.optLong("expires_in", 3600) - 60) * 1000;
+                prefs(c).edit().putString("refresh", r.optString("refresh_token", null)).apply();
+                pendingDeviceCode = null;
+                pendingUserCode = null;
+                saveChannelName(c);
+                return "ok";
+            }
+        } catch (Exception ignored) {
+            // "authorization_pending" dolazi kao greška 428: korisnik još nije odobrio
+        }
+        return "pending";
+    }
+
+    private static void saveChannelName(Context c) {
+        try {
+            JSONObject r = api(c, "channels?part=snippet&mine=true");
+            JSONArray items = r.optJSONArray("items");
+            if (items != null && items.length() > 0) {
+                String name = items.getJSONObject(0).getJSONObject("snippet").optString("title", "");
+                prefs(c).edit().putString("name", name).apply();
+            }
+        } catch (Exception ignored) { }
+    }
+
+    // ---------- Podaci ----------
+
+    /** Snimci koji vam se sviđaju. */
+    public static List<Yt.Item> liked(Context c) throws Exception {
+        JSONObject r = api(c, "videos?part=snippet,contentDetails&myRating=like&maxResults=50");
+        return toItems(r.optJSONArray("items"), false);
+    }
+
+    /** Najnoviji snimci sa kanala na koje ste pretplaćeni. */
+    public static List<Yt.Item> subscriptionsFeed(Context c) throws Exception {
+        List<String> channels = new ArrayList<>();
+        String page = "";
+        for (int i = 0; i < 4; i++) { // do 200 kanala
+            JSONObject r = api(c, "subscriptions?part=snippet&mine=true&maxResults=50" + page);
+            JSONArray items = r.optJSONArray("items");
+            if (items != null) {
+                for (int k = 0; k < items.length(); k++) {
+                    channels.add(items.getJSONObject(k).getJSONObject("snippet")
+                            .getJSONObject("resourceId").getString("channelId"));
+                }
+            }
+            String next = r.optString("nextPageToken", "");
+            if (next.isEmpty()) break;
+            page = "&pageToken=" + enc(next);
+        }
+
+        final List<String[]> rows = new ArrayList<>(); // {publishedAt, title, channel, videoId}
+        for (String ch : channels) {
+            if (!ch.startsWith("UC")) continue;
+            String uploads = "UU" + ch.substring(2);
+            try {
+                JSONObject r = api(c, "playlistItems?part=snippet&maxResults=3&playlistId=" + enc(uploads));
+                JSONArray items = r.optJSONArray("items");
+                if (items == null) continue;
+                for (int k = 0; k < items.length(); k++) {
+                    JSONObject sn = items.getJSONObject(k).getJSONObject("snippet");
+                    rows.add(new String[]{
+                            sn.optString("publishedAt", ""),
+                            sn.optString("title", ""),
+                            sn.optString("channelTitle", ""),
+                            sn.getJSONObject("resourceId").optString("videoId", "")});
+                }
+            } catch (Exception ignored) { }
+        }
+        Collections.sort(rows, (a, b) -> b[0].compareTo(a[0]));
+
+        List<Yt.Item> out = new ArrayList<>();
+        for (String[] row : rows) {
+            if (row[3].isEmpty()) continue;
+            Yt.Item it = new Yt.Item();
+            it.title = row[1];
+            it.channel = row[2];
+            it.url = "https://www.youtube.com/watch?v=" + row[3];
+            it.duration = row[0].length() >= 10 ? row[0].substring(0, 10) : "";
+            out.add(it);
+            if (out.size() >= 60) break;
+        }
+        return out;
+    }
+
+    private static List<Yt.Item> toItems(JSONArray items, boolean fromPlaylist) throws Exception {
+        List<Yt.Item> out = new ArrayList<>();
+        if (items == null) return out;
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject v = items.getJSONObject(i);
+            JSONObject sn = v.getJSONObject("snippet");
+            Yt.Item it = new Yt.Item();
+            it.title = sn.optString("title", "");
+            it.channel = sn.optString("channelTitle", "");
+            it.url = "https://www.youtube.com/watch?v=" + v.optString("id", "");
+            it.duration = "";
+            out.add(it);
+        }
+        return out;
+    }
+
+    // ---------- Mreža ----------
+
+    private static JSONObject api(Context c, String pathAndQuery) throws Exception {
+        String token = token(c);
+        HttpURLConnection con = (HttpURLConnection)
+                new URL("https://www.googleapis.com/youtube/v3/" + pathAndQuery).openConnection();
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(20000);
+        con.setRequestProperty("Authorization", "Bearer " + token);
+        return read(con);
+    }
+
+    private static synchronized String token(Context c) throws Exception {
+        if (accessToken != null && System.currentTimeMillis() < accessTokenUntil) return accessToken;
+        String refresh = prefs(c).getString("refresh", null);
+        if (refresh == null) throw new Exception("Niste prijavljeni.");
+        JSONObject r = post("https://oauth2.googleapis.com/token",
+                "client_id=" + enc(BuildConfig.GOOGLE_CLIENT_ID)
+                        + "&client_secret=" + enc(BuildConfig.GOOGLE_CLIENT_SECRET)
+                        + "&refresh_token=" + enc(refresh)
+                        + "&grant_type=refresh_token");
+        accessToken = r.getString("access_token");
+        accessTokenUntil = System.currentTimeMillis() + (r.optLong("expires_in", 3600) - 60) * 1000;
+        return accessToken;
+    }
+
+    private static JSONObject post(String url, String form) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(20000);
+        con.setRequestMethod("POST");
+        con.setDoOutput(true);
+        con.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        OutputStream os = con.getOutputStream();
+        os.write(form.getBytes("UTF-8"));
+        os.close();
+        return read(con);
+    }
+
+    private static JSONObject read(HttpURLConnection con) throws Exception {
+        int code = con.getResponseCode();
+        InputStream in = code >= 400 ? con.getErrorStream() : con.getInputStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        if (in != null) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+            in.close();
+        }
+        con.disconnect();
+        String body = bos.toString("UTF-8");
+        if (code >= 400) throw new Exception("Google greška " + code + ": " + body);
+        return new JSONObject(body);
+    }
+
+    private static String enc(String s) throws Exception { return URLEncoder.encode(s, "UTF-8"); }
+
+    private static SharedPreferences prefs(Context c) {
+        return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private Account() {}
+}

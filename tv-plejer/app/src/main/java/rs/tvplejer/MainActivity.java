@@ -59,6 +59,8 @@ public class MainActivity extends Activity {
         });
 
         searchBtn.setOnClickListener(v -> doSearch());
+        findViewById(R.id.subsBtn).setOnClickListener(v -> loadFeed("subs"));
+        findViewById(R.id.likedBtn).setOnClickListener(v -> loadFeed("liked"));
         query.setOnEditorActionListener((v, action, ev) -> {
             if (action == EditorInfo.IME_ACTION_SEARCH
                     || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
@@ -81,6 +83,35 @@ public class MainActivity extends Activity {
             remoteInfo.setText("Daljinski na telefonu: u pregledaču otvorite  " + url);
         }
         Updater.checkOnce(this);
+        TextView acc = findViewById(R.id.accountInfo);
+        acc.setText(Account.loggedIn(this)
+                ? "Prijavljeni ste: " + Account.userName(this)
+                : "Niste prijavljeni. Prijava: TV daljinski na telefonu → Prijavi se");
+    }
+
+    /** Pretplate ili snimci koji vam se sviđaju (traži prijavu). */
+    private void loadFeed(final String kind) {
+        if (!Account.loggedIn(this)) {
+            status.setText("Prvo se prijavite preko aplikacije TV daljinski na telefonu.");
+            return;
+        }
+        status.setText("Učitavam…");
+        bg.execute(() -> {
+            try {
+                List<Yt.Item> found = "liked".equals(kind) ? Account.liked(this) : Account.subscriptionsFeed(this);
+                runOnUiThread(() -> showItems(found));
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("Greška: " + e.getMessage()));
+            }
+        });
+    }
+
+    private void showItems(List<Yt.Item> found) {
+        items.clear();
+        items.addAll(found);
+        adapter.notifyDataSetChanged();
+        status.setText(found.isEmpty() ? "Nema rezultata." : "");
+        findViewById(R.id.results).requestFocus();
     }
 
     private void doSearch() {
@@ -92,13 +123,7 @@ public class MainActivity extends Activity {
         bg.execute(() -> {
             try {
                 List<Yt.Item> found = Yt.search(q);
-                runOnUiThread(() -> {
-                    items.clear();
-                    items.addAll(found);
-                    adapter.notifyDataSetChanged();
-                    status.setText(found.isEmpty() ? "Nema rezultata." : "");
-                    findViewById(R.id.results).requestFocus();
-                });
+                runOnUiThread(() -> showItems(found));
             } catch (Exception e) {
                 runOnUiThread(() -> status.setText("Greška pri pretrazi: " + e.getMessage()));
             }
