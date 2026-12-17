@@ -44,6 +44,15 @@
     <select id="tracks" onchange="setTrack(this.value)"><option>—</option></select>
   </div>
 
+  <h2>Kvalitet slike</h2>
+  <div class="row">
+    <select id="quality" onchange="cmd('q' + this.value)">
+      <option value="360">360p (najglađe)</option>
+      <option value="480">480p</option>
+      <option value="720">720p (najoštrije)</option>
+    </select>
+  </div>
+
   <h2>Pusti link</h2>
   <div class="row">
     <input id="link" placeholder="Nalepite YouTube link">
@@ -205,6 +214,7 @@ var lastTracks = '';
 function refresh() {
   fetch('/api/state').then(function (r) { return r.json(); }).then(function (s) {
     $('now').textContent = s.title ? ((s.playing ? '▶ ' : '⏸ ') + s.title) : 'Ništa se ne pušta.';
+    if (s.quality && document.activeElement !== $('quality')) $('quality').value = String(s.quality);
     var key = JSON.stringify(s.tracks) + s.track;
     if (key !== lastTracks) {
       lastTracks = key;
