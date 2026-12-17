@@ -22,6 +22,7 @@ import com.google.android.exoplayer2.source.MediaSource;
 import com.google.android.exoplayer2.source.MergingMediaSource;
 import com.google.android.exoplayer2.source.ProgressiveMediaSource;
 import com.google.android.exoplayer2.ui.StyledPlayerView;
+import com.google.android.exoplayer2.upstream.HttpDataSource;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -41,6 +42,9 @@ public class PlayerActivity extends Activity {
     private int trackIndex = 0;
     private String loadingUrl;
     private boolean destroyed = false;
+    /** Koliko puta smo za trenutni snimak ponovo pokusali posle greske 403. */
+    private int retry = 0;
+    private static final int MAX_RETRY = 2;
 
     /** Pokreće snimak na TV-u (iz liste ili sa telefona). */
     public static void play(Context ctx, String url) {
@@ -81,7 +85,23 @@ public class PlayerActivity extends Activity {
         player = new ExoPlayer.Builder(this).setLoadControl(loadControl).build();
         view.setPlayer(player);
         player.addListener(new Player.Listener() {
+            @Override public void onPlaybackStateChanged(int state) {
+                // Snimak je završen: pusti sledeći iz reda
+                if (state == Player.STATE_ENDED) playNext();
+            }
+
             @Override public void onPlayerError(PlaybackException e) {
+                // YouTube je odbio vezu (403): probaj nove adrese i druge formate
+                if (is403(e) && retry < MAX_RETRY && loadingUrl != null) {
+                    retry++;
+                    int mode = retry == 1 ? Yt.MODE_SMALL : Yt.MODE_MUXED;
+                    final int keep = retry;
+                    String url = loadingUrl;
+                    showMessage("YouTube je odbio snimak, pokušavam ponovo (" + retry + "/" + MAX_RETRY + ")…", 0);
+                    load(url, mode);
+                    retry = keep;
+                    return;
+                }
                 Throwable c = e.getCause();
                 showMessage("Greška pri puštanju: " + e.getErrorCodeName()
                         + (c != null ? "\n" + c.getClass().getSimpleName() + ": " + c.getMessage() : ""), 0);
@@ -108,6 +128,11 @@ public class PlayerActivity extends Activity {
     }
 
     private void load(final String url) {
+        retry = 0;
+        load(url, Yt.MODE_NORMAL);
+    }
+
+    private void load(final String url, final int mode) {
         if (url == null) return;
         loadingUrl = url;
         player.stop();
@@ -115,7 +140,7 @@ public class PlayerActivity extends Activity {
         showMessage("Učitavam…", 0);
         bg.execute(() -> {
             try {
-                Yt.Playback p = Yt.resolve(url);
+                Yt.Playback p = Yt.resolve(url, mode);
                 runOnUiThread(() -> {
                     // Korisnik je u međuvremenu izašao ili pustio drugi snimak
                     if (destroyed || !url.equals(loadingUrl)) return;
@@ -123,8 +148,11 @@ public class PlayerActivity extends Activity {
                     trackIndex = p.tracks.isEmpty() ? 0 : Yt.preferredTrack(p.tracks);
                     start(0);
                     String msg = p.title;
+                    if (mode != Yt.MODE_NORMAL) msg += "\n(slabiji kvalitet, YouTube je odbio prvi format)";
                     if (p.tracks.size() > 1) msg += "\nZvuk: " + p.tracks.get(trackIndex).name
                             + "   (taster MENU = promena jezika)";
+                    PlayQueue.Entry nxt = PlayQueue.peek();
+                    if (nxt != null) msg += "\nSledeće: " + nxt.title;
                     showMessage(msg, 6000);
                 });
             } catch (Exception e) {
@@ -148,6 +176,17 @@ public class PlayerActivity extends Activity {
         player.prepare();
         if (positionMs > 0) player.seekTo(positionMs);
         player.setPlayWhenReady(true);
+    }
+
+    private static boolean is403(Throwable t) {
+        while (t != null) {
+            if (t instanceof HttpDataSource.InvalidResponseCodeException
+                    && ((HttpDataSource.InvalidResponseCodeException) t).responseCode == 403) {
+                return true;
+            }
+            t = t.getCause();
+        }
+        return false;
     }
 
     private MediaSource source(String url) {
@@ -206,9 +245,20 @@ public class PlayerActivity extends Activity {
             case "pause": player.setPlayWhenReady(false); break;
             case "fwd": player.seekTo(player.getCurrentPosition() + 10000); break;
             case "back": player.seekTo(Math.max(0, player.getCurrentPosition() - 10000)); break;
+            case "next": playNext(); break;
             case "stop": finish(); break;
             default: break;
         }
+    }
+
+    /** Pušta sledeći snimak iz reda; ako je red prazan, ne radi ništa. */
+    public void playNext() {
+        PlayQueue.Entry e = PlayQueue.next();
+        if (e == null) {
+            showMessage("Red je prazan.", 3000);
+            return;
+        }
+        load(e.url);
     }
 
     public JSONObject state() throws Exception {
@@ -228,6 +278,10 @@ public class PlayerActivity extends Activity {
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             chooseTrackDialog();
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
+            playNext();
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {

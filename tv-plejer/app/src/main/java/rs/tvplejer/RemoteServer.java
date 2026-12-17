@@ -76,6 +76,31 @@ public class RemoteServer extends NanoHTTPD {
                     return json("{\"ok\":true}");
                 }
 
+                case "/api/queue/add": {
+                    final String url = p.get("url");
+                    final String title = p.get("title");
+                    PlayQueue.add(url, title);
+                    // Ako se ništa ne pušta, odmah kreni sa prvim iz reda
+                    App.get().runOnMain(() -> {
+                        if (PlayerActivity.current() == null) {
+                            PlayQueue.Entry e = PlayQueue.next();
+                            if (e != null) PlayerActivity.play(ctx, e.url);
+                        }
+                    });
+                    return json("{\"ok\":true}");
+                }
+
+                case "/api/queue":
+                    return json(PlayQueue.toJson().toString());
+
+                case "/api/queue/remove":
+                    PlayQueue.remove(Integer.parseInt(p.get("i")));
+                    return json("{\"ok\":true}");
+
+                case "/api/queue/clear":
+                    PlayQueue.clear();
+                    return json("{\"ok\":true}");
+
                 case "/api/state":
                     return json(stateOnMain());
 

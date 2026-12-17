@@ -58,7 +58,18 @@ public final class Yt {
         return out;
     }
 
+    /** Rezim 0: najbolji kvalitet do MAX_HEIGHT. */
+    public static final int MODE_NORMAL = 0;
+    /** Rezim 1: najmanji video i najslabiji zvuk (drugi formati, ako je prvi odbijen). */
+    public static final int MODE_SMALL = 1;
+    /** Rezim 2: samo obican video sa ugradjenim zvukom (obicno 360p). */
+    public static final int MODE_MUXED = 2;
+
     public static Playback resolve(String url) throws Exception {
+        return resolve(url, MODE_NORMAL);
+    }
+
+    public static Playback resolve(String url, int mode) throws Exception {
         StreamExtractor ex = ServiceList.YouTube.getStreamExtractor(url);
         ex.fetchPage();
         Playback p = new Playback();
@@ -83,7 +94,8 @@ public final class Yt {
             if (v.getHeight() > MAX_HEIGHT) continue;
             if (best == null || v.getHeight() > best.getHeight()) best = v;
         }
-        if (best == null) best = smallest;
+        if (best == null || mode == MODE_SMALL) best = smallest;
+        if (mode == MODE_MUXED) best = null;
 
         // 2) Zvučni zapisi, po jednom za svaki jezik (najbolji M4A)
         Map<String, AudioStream> byTrack = new LinkedHashMap<>();
@@ -92,7 +104,10 @@ public final class Yt {
             if (a.getFormat() != MediaFormat.M4A) continue;
             String key = a.getAudioTrackId() != null ? a.getAudioTrackId() : "default";
             AudioStream prev = byTrack.get(key);
-            if (prev == null || a.getAverageBitrate() > prev.getAverageBitrate()) byTrack.put(key, a);
+            boolean better = mode == MODE_SMALL
+                    ? (prev == null || a.getAverageBitrate() < prev.getAverageBitrate())
+                    : (prev == null || a.getAverageBitrate() > prev.getAverageBitrate());
+            if (better) byTrack.put(key, a);
         }
 
         if (best != null && !byTrack.isEmpty()) {

@@ -13,6 +13,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +49,14 @@ public class MainActivity extends Activity {
         };
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, pos, id) -> PlayerActivity.play(this, items.get(pos).url));
+        // Dugo pritisnut OK: dodaj u red za puštanje
+        list.setOnItemLongClickListener((p, v, pos, id) -> {
+            Yt.Item it = items.get(pos);
+            PlayQueue.add(it.url, it.title);
+            Toast.makeText(this, "Dodato u red (" + PlayQueue.size() + "): " + it.title,
+                    Toast.LENGTH_SHORT).show();
+            return true;
+        });
 
         searchBtn.setOnClickListener(v -> doSearch());
         query.setOnEditorActionListener((v, action, ev) -> {
