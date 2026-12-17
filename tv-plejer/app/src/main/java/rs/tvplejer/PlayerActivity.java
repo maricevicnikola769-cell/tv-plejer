@@ -22,7 +22,6 @@ import com.google.android.exoplayer2.source.MediaSource;
 import com.google.android.exoplayer2.source.MergingMediaSource;
 import com.google.android.exoplayer2.source.ProgressiveMediaSource;
 import com.google.android.exoplayer2.ui.StyledPlayerView;
-import com.google.android.exoplayer2.upstream.DefaultHttpDataSource;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -152,26 +151,15 @@ public class PlayerActivity extends Activity {
     }
 
     private MediaSource source(String url) {
-        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-                .setUserAgent(userAgentFor(url))
-                .setAllowCrossProtocolRedirects(true)
+        // Isti način slanja zahteva kao u NewPipe-u (POST, parametar "rn",
+        // ispravan User-Agent), inače YouTube vraća grešku 403
+        YoutubeHttpDataSource.Factory yt = new YoutubeHttpDataSource.Factory()
+                .setRangeParameterEnabled(false)
+                .setRnParameterEnabled(true)
                 .setConnectTimeoutMs(20000)
                 .setReadTimeoutMs(30000);
-        return new ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(Uri.parse(url)));
-    }
-
-    /** YouTube proverava da li „aplikacija“ odgovara adresi snimka. */
-    private static String userAgentFor(String url) {
-        if (url.contains("c=ANDROID_VR")) {
-            return "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
-        }
-        if (url.contains("c=ANDROID")) {
-            return "com.google.android.youtube/19.28.35 (Linux; U; Android 14; en_US) gzip";
-        }
-        if (url.contains("c=IOS")) {
-            return "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X; en_US)";
-        }
-        return HttpDownloader.BROWSER_UA;
+        return new ProgressiveMediaSource.Factory(yt)
+                .createMediaSource(MediaItem.fromUri(Uri.parse(url)));
     }
 
     private void showMessage(String text, long hideAfterMs) {

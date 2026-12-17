@@ -19,7 +19,7 @@ import java.util.zip.GZIPInputStream;
 /** Mreža za NewPipe Extractor, preko običnog HttpURLConnection. */
 public class HttpDownloader extends Downloader {
     public static final String BROWSER_UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0";
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0";
 
     @Override
     public Response execute(Request request) throws IOException, ReCaptchaException {
