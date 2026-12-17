@@ -332,6 +332,7 @@ public class PlayerActivity extends Activity {
     public JSONObject state() throws Exception {
         JSONObject o = new JSONObject();
         o.put("title", playback != null ? playback.title : "");
+        o.put("url", loadingUrl == null ? "" : loadingUrl);
         o.put("playing", player.getPlayWhenReady());
         o.put("position", player.getCurrentPosition() / 1000);
         o.put("duration", Math.max(0, player.getDuration()) / 1000);
