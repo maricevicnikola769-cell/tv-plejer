@@ -54,6 +54,20 @@
   <h2>Red za puštanje <button class="small" onclick="clearQueue()">Isprazni</button></h2>
   <div id="queue"><div id="queueEmpty" style="color:#A9ADB5">Red je prazan.</div></div>
 
+  <h2>Nalog</h2>
+  <div id="account" style="color:#A9ADB5">Proveravam…</div>
+  <div id="login" style="display:none; margin-top:8px">
+    <div>1. Pritisnite dugme ispod i prijavite se Google nalogom.</div>
+    <div>2. Kad Google zatraži kod, upišite:</div>
+    <div id="code" style="font-size:30px; font-weight:700; letter-spacing:3px; color:#F2A93B; margin:10px 0"></div>
+    <a id="codeLink" target="_blank" style="display:inline-block; padding:12px 16px; border-radius:10px; background:#F2A93B; color:#0F1115; font-weight:700; text-decoration:none">Otvori Google prijavu</a>
+  </div>
+  <div class="row" id="feeds" style="display:none; margin-top:8px">
+    <button onclick="feed('subs')">Pretplate</button>
+    <button onclick="feed('liked')">Sviđa mi se</button>
+    <button onclick="logout()">Odjavi se</button>
+  </div>
+
   <h2>Pretraga</h2>
   <form class="row" onsubmit="search(); return false;">
     <input id="q" placeholder="Šta tražite?">
@@ -117,7 +131,18 @@ function search() {
   if (!q) return;
   $('msg').textContent = 'Tražim…';
   $('results').innerHTML = '';
-  fetch('/api/search?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (list) {
+  fetch('/api/search?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(render)
+    .catch(function () { $('msg').textContent = 'TV ne odgovara.'; });
+}
+
+function feed(kind) {
+  $('msg').textContent = 'Učitavam…';
+  $('results').innerHTML = '';
+  fetch('/api/feed?kind=' + kind).then(function (r) { return r.json(); }).then(render)
+    .catch(function () { $('msg').textContent = 'TV ne odgovara.'; });
+}
+
+function render(list) {
     if (list.error) { $('msg').textContent = 'Greška: ' + list.error; return; }
     $('msg').textContent = list.length ? '' : 'Nema rezultata.';
     list.forEach(function (it) {
@@ -136,8 +161,45 @@ function search() {
       row.appendChild(q);
       $('results').appendChild(row);
     });
-  }).catch(function () { $('msg').textContent = 'TV ne odgovara.'; });
 }
+
+// ---------- Prijava ----------
+var loginStarted = false;
+function startLogin() {
+  fetch('/api/login/start').then(function (r) { return r.json(); }).then(function (o) {
+    if (o.error) { $('account').textContent = 'Greška: ' + o.error; return; }
+    loginStarted = true;
+    $('code').textContent = o.user_code;
+    $('codeLink').href = o.verification_url;
+    $('login').style.display = 'block';
+  });
+}
+
+function logout() { fetch('/api/logout').then(checkAccount); }
+
+function checkAccount() {
+  fetch('/api/login/status').then(function (r) { return r.json(); }).then(function (s) {
+    if (!s.configured) {
+      $('account').textContent = 'Prijava još nije podešena (nedostaju Google ključevi).';
+      return;
+    }
+    if (s.state === 'ok') {
+      $('account').textContent = 'Prijavljeni ste' + (s.name ? ': ' + s.name : '') + '.';
+      $('login').style.display = 'none';
+      $('feeds').style.display = 'flex';
+      loginStarted = false;
+    } else {
+      $('feeds').style.display = 'none';
+      if (!loginStarted) {
+        $('account').innerHTML = 'Niste prijavljeni. <button class="main" onclick="startLogin()">Prijavi se</button>';
+      } else {
+        $('account').textContent = 'Čekam da potvrdite prijavu na Google stranici…';
+      }
+    }
+  }).catch(function () {});
+}
+setInterval(checkAccount, 4000);
+checkAccount();
 
 var lastTracks = '';
 function refresh() {
