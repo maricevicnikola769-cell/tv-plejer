@@ -90,20 +90,37 @@ public class RemoteServer extends NanoHTTPD {
                     PlayQueue.clear();
                     return json("{\"ok\":true}");
 
-                case "/api/login/start":
+                case "/api/login/start": {
+                    String err = Lock.check(ctx, p.get("pin"));
+                    if (err != null) return json(errorJson(err));
                     return json(Account.start().toString());
+                }
 
                 case "/api/login/status": {
                     JSONObject o = new JSONObject();
                     o.put("configured", Account.configured());
                     o.put("state", Account.poll(ctx));
                     o.put("name", Account.userName(ctx));
+                    o.put("locked", Lock.locked(ctx));
                     return json(o.toString());
                 }
 
-                case "/api/logout":
+                case "/api/logout": {
+                    String err = Lock.clear(ctx, p.get("pin")); // odjava skida i zaključavanje
+                    if (err != null) return json(errorJson(err));
                     Account.logout(ctx);
                     return json("{\"ok\":true}");
+                }
+
+                case "/api/lock/set": {
+                    String err = Lock.set(ctx, p.get("pin"));
+                    return json(err != null ? errorJson(err) : "{\"ok\":true}");
+                }
+
+                case "/api/lock/clear": {
+                    String err = Lock.clear(ctx, p.get("pin"));
+                    return json(err != null ? errorJson(err) : "{\"ok\":true}");
+                }
 
                 case "/api/feed": {
                     String kind = p.get("kind");
@@ -124,6 +141,12 @@ public class RemoteServer extends NanoHTTPD {
             return newFixedLengthResponse(Response.Status.INTERNAL_ERROR,
                     "application/json; charset=utf-8", err.toString());
         }
+    }
+
+    private static String errorJson(String msg) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("error", msg);
+        return o.toString();
     }
 
     private static String itemsJson(List<Yt.Item> items) throws Exception {
