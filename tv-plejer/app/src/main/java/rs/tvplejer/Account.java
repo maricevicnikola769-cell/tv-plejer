@@ -288,7 +288,7 @@ public final class Account {
 
     // ---------- Mreža ----------
 
-    private static JSONObject api(Context c, String pathAndQuery) throws Exception {
+    static JSONObject api(Context c, String pathAndQuery) throws Exception {
         String token = token(c);
         HttpURLConnection con = (HttpURLConnection)
                 new URL("https://www.googleapis.com/youtube/v3/" + pathAndQuery).openConnection();
@@ -344,7 +344,7 @@ public final class Account {
         return new JSONObject(body);
     }
 
-    private static String enc(String s) throws Exception { return URLEncoder.encode(s, "UTF-8"); }
+    static String enc(String s) throws Exception { return URLEncoder.encode(s, "UTF-8"); }
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);

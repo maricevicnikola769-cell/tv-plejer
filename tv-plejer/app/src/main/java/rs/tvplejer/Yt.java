@@ -57,7 +57,7 @@ public final class Yt {
 
     /** Rezim 0: najbolji kvalitet do MAX_HEIGHT. */
     public static final int MODE_NORMAL = 0;
-    /** Rezim 1: najmanji video i najslabiji zvuk (drugi formati, ako je prvi odbijen). */
+    /** Rezim 1: za jedan stepen slabiji video (npr. 480p umesto 720p), ako je prvi odbijen. */
     public static final int MODE_SMALL = 1;
     /** Rezim 2: samo obican video sa ugradjenim zvukom (obicno 360p). */
     public static final int MODE_MUXED = 2;
@@ -101,10 +101,7 @@ public final class Yt {
             if (a.getFormat() != MediaFormat.M4A) continue;
             String key = a.getAudioTrackId() != null ? a.getAudioTrackId() : "default";
             AudioStream prev = byTrack.get(key);
-            boolean smaller = mode != MODE_NORMAL;
-            boolean better = smaller
-                    ? (prev == null || a.getAverageBitrate() < prev.getAverageBitrate())
-                    : (prev == null || a.getAverageBitrate() > prev.getAverageBitrate());
+            boolean better = prev == null || a.getAverageBitrate() > prev.getAverageBitrate();
             if (better) byTrack.put(key, a);
         }
 
@@ -146,7 +143,10 @@ public final class Yt {
                 + (errors.length() > 0 ? "\n" + errors : ""));
     }
 
-    /** Najveći video do MAX_HEIGHT (ili najmanji, u rezervnim režimima) u datom formatu. */
+    /**
+     * Najveći video do MAX_HEIGHT u datom formatu.
+     * U rezervnom režimu (MODE_SMALL) jedan stepen niže, ali ne ispod 360p ako postoji.
+     */
     private static VideoStream pickVideo(List<VideoStream> list, MediaFormat format, int mode) {
         VideoStream best = null, smallest = null;
         for (VideoStream v : list) {
@@ -156,7 +156,16 @@ public final class Yt {
             if (v.getHeight() > MAX_HEIGHT) continue;
             if (best == null || v.getHeight() > best.getHeight()) best = v;
         }
-        return (best == null || mode != MODE_NORMAL) ? smallest : best;
+        if (best == null) return smallest;
+        if (mode != MODE_SMALL) return best;
+        VideoStream lower = null;
+        for (VideoStream v : list) {
+            if (!usable(v.getDeliveryMethod(), v.isUrl())) continue;
+            if (v.getFormat() != format) continue;
+            if (v.getHeight() >= best.getHeight() || v.getHeight() < 360) continue;
+            if (lower == null || v.getHeight() > lower.getHeight()) lower = v;
+        }
+        return lower != null ? lower : best;
     }
 
     private static String describeVideo(List<VideoStream> list) {

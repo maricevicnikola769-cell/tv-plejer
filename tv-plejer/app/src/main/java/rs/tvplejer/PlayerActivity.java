@@ -49,7 +49,7 @@ public class PlayerActivity extends Activity {
     private long resumeAtMs = 0;
     /** Koliko puta smo za trenutni snimak ponovo pokusali posle greske 403. */
     private int retry = 0;
-    private static final int MAX_RETRY = 2;
+    private static final int MAX_RETRY = 3;
 
     /** Pokreće snimak na TV-u (iz liste ili sa telefona). */
     public static void play(Context ctx, String url) {
@@ -103,7 +103,9 @@ public class PlayerActivity extends Activity {
                 // YouTube je odbio vezu (403): probaj nove adrese i druge formate
                 if (is403(e) && retry < MAX_RETRY && loadingUrl != null) {
                     retry++;
-                    int mode = retry == 1 ? Yt.MODE_SMALL : Yt.MODE_MUXED;
+                    // 1. put: iste postavke, nove adrese (najčešće uspe, kvalitet ostaje)
+                    // 2. put: stepen slabiji video;  3. put: obični 360p
+                    int mode = retry == 1 ? Yt.MODE_NORMAL : retry == 2 ? Yt.MODE_SMALL : Yt.MODE_MUXED;
                     final int keep = retry;
                     String url = loadingUrl;
                     showMessage("YouTube je odbio snimak, pokušavam ponovo (" + retry + "/" + MAX_RETRY + ")…", 0);
@@ -165,7 +167,8 @@ public class PlayerActivity extends Activity {
                     start(at);
                     String msg = p.title;
                     if (p.hlsUrl != null) msg += "\n● UŽIVO";
-                    if (mode != Yt.MODE_NORMAL) msg += "\n(slabiji kvalitet, YouTube je odbio prvi format)";
+                    if (mode != Yt.MODE_NORMAL) msg += "\n(slabiji kvalitet, YouTube je odbio prvi format."
+                            + " Pritisnite MENU → Kvalitet da probate ponovo.)";
                     if (p.tracks.size() > 1) msg += "\nZvuk: " + p.tracks.get(trackIndex).name
                             + "   (taster MENU = promena jezika)";
                     PlayQueue.Entry nxt = PlayQueue.peek();
@@ -175,11 +178,43 @@ public class PlayerActivity extends Activity {
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     if (!destroyed && url.equals(loadingUrl)) {
+                        if (isBotBlock(e) && openInSmartTube(url)) {
+                            android.widget.Toast.makeText(getApplicationContext(),
+                                    "YouTube trenutno blokira TV plejer. Puštam u SmartTube-u.",
+                                    android.widget.Toast.LENGTH_LONG).show();
+                            finish();
+                            return;
+                        }
                         showMessage("Ne mogu da učitam snimak:\n" + e.getMessage(), 0);
                     }
                 });
             }
         });
+    }
+
+    /** YouTube traži "potvrdite da niste bot" (blokada adrese). */
+    private static boolean isBotBlock(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String m = String.valueOf(t.getMessage()) + " " + t.getClass().getSimpleName();
+            if (m.contains("LOGIN_REQUIRED") || m.contains("not a bot") || m.contains("SignInConfirmNotBot")) return true;
+        }
+        return false;
+    }
+
+    /** Ako je SmartTube instaliran, pušta snimak u njemu. */
+    private boolean openInSmartTube(String url) {
+        String[] pkgs = {"com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv"};
+        for (String pkg : pkgs) {
+            try {
+                getPackageManager().getPackageInfo(pkg, 0);
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.setPackage(pkg);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            } catch (Exception ignored) { }
+        }
+        return false;
     }
 
     private void start(long positionMs) {

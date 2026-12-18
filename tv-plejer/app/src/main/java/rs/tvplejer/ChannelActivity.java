@@ -55,6 +55,12 @@ public class ChannelActivity extends Activity {
     private volatile boolean loading;
     private int generation; // da stari odgovori ne pomešaju kartice
 
+    // Preko Google naloga (manje anonimnih zahteva ka YouTube-u)
+    private boolean useApi;
+    private String channelId;
+    private String apiNext;
+    private boolean apiAll; // ako lista samo "običnih" snimaka ne postoji, uzimamo sve
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -94,6 +100,32 @@ public class ChannelActivity extends Activity {
 
         status.setText("Učitavam kanal…");
         final String url = getIntent().getStringExtra(EXTRA_URL);
+        channelId = ChannelApi.channelId(url);
+        if (channelId != null && Account.loggedIn(this)) {
+            bg.execute(() -> {
+                try {
+                    final ChannelApi.Info info = ChannelApi.info(this, channelId);
+                    runOnUiThread(() -> {
+                        useApi = true;
+                        name.setText(info.name);
+                        setLetter(info.name);
+                        subs.setText(info.subs >= 0 ? formatCount(info.subs) + " pretplatnika" : "");
+                        if (info.avatar != null) ImageLoader.loadRound((ImageView) findViewById(R.id.avatar), info.avatar);
+                        for (TextView t : tabViews) t.setVisibility(View.VISIBLE);
+                        selectTab(0);
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> loadAnonymous(url)); // nalog ne radi: probamo bez njega
+                }
+            });
+        } else {
+            loadAnonymous(url);
+        }
+    }
+
+    /** Stari način, bez naloga (preko NewPipe-a). */
+    private void loadAnonymous(final String url) {
+        useApi = false;
         bg.execute(() -> {
             try {
                 final ChannelInfo info = ChannelInfo.getInfo(ServiceList.YouTube, url);
@@ -130,6 +162,7 @@ public class ChannelActivity extends Activity {
     }
 
     private void selectTab(final int idx) {
+        if (useApi) { selectTabApi(idx); return; }
         if (tabs[idx] == null) return;
         currentTab = idx;
         for (int i = 0; i < tabViews.length; i++) tabViews[i].setActivated(i == idx);
@@ -166,8 +199,78 @@ public class ChannelActivity extends Activity {
         });
     }
 
+    private void selectTabApi(final int idx) {
+        currentTab = idx;
+        for (int i = 0; i < tabViews.length; i++) tabViews[i].setActivated(i == idx);
+        final int gen = ++generation;
+        items.clear();
+        adapter.notifyDataSetChanged();
+        apiNext = null;
+        apiAll = false;
+        loading = true;
+        status.setVisibility(View.VISIBLE);
+        status.setText("Učitavam…");
+        bg.execute(() -> {
+            ChannelApi.Page page;
+            boolean all = false;
+            try {
+                page = ChannelApi.videos(this, ChannelApi.playlist(channelId, idx, false), null);
+            } catch (Exception e) {
+                page = null;
+            }
+            if (page == null && idx == ChannelApi.TAB_VIDEOS) {
+                try { // lista "običnih" ne postoji: prikaži sve snimke kanala
+                    page = ChannelApi.videos(this, ChannelApi.playlist(channelId, idx, true), null);
+                    all = true;
+                } catch (Exception e2) {
+                    page = null;
+                }
+            }
+            final ChannelApi.Page result = page;
+            final boolean usedAll = all;
+            runOnUiThread(() -> {
+                if (gen != generation) return;
+                loading = false;
+                apiAll = usedAll;
+                if (result == null) {
+                    status.setText("Nema snimaka.");
+                    return;
+                }
+                items.addAll(result.items);
+                adapter.notifyDataSetChanged();
+                apiNext = result.next;
+                status.setText(items.isEmpty() ? "Nema snimaka." : "");
+                status.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+                if (!items.isEmpty()) { grid.setSelection(0); grid.requestFocus(); }
+            });
+        });
+    }
+
+    private void loadMoreApi() {
+        if (loading || currentTab < 0 || apiNext == null) return;
+        loading = true;
+        final int gen = generation;
+        final String token = apiNext;
+        final String list = ChannelApi.playlist(channelId, currentTab, apiAll);
+        bg.execute(() -> {
+            try {
+                final ChannelApi.Page p = ChannelApi.videos(this, list, token);
+                runOnUiThread(() -> {
+                    if (gen != generation) return;
+                    items.addAll(p.items);
+                    adapter.notifyDataSetChanged();
+                    apiNext = p.next;
+                    loading = false;
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> { if (gen == generation) loading = false; });
+            }
+        });
+    }
+
     /** Kad stignete do dna, učitava sledeću grupu snimaka. */
     private void loadMore() {
+        if (useApi) { loadMoreApi(); return; }
         if (loading || currentTab < 0 || !Page.isValid(next)) return;
         loading = true;
         final int gen = generation;
