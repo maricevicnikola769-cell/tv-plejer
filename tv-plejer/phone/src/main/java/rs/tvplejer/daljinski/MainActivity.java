@@ -10,6 +10,8 @@ import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
 import android.webkit.WebResourceError;
@@ -31,6 +33,25 @@ public class MainActivity extends Activity {
     private NsdManager.DiscoveryListener discovery;
     private WifiManager.MulticastLock lock;
     private String loadedHost;
+    private boolean offline;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    /** Dok je TV nedostupan, svakih 5 sekundi proverava da li se pojavio. */
+    private final Runnable ping = new Runnable() {
+        @Override public void run() {
+            if (!offline) return;
+            final String h = Tv.host(MainActivity.this);
+            if (h != null) {
+                new Thread(() -> {
+                    try {
+                        Tv.send(h, "/api/state", null, null);
+                        runOnUiThread(() -> { if (offline) { loadedHost = null; open(h); } });
+                    } catch (Exception ignored) { }
+                }).start();
+            }
+            handler.postDelayed(this, 5000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -52,15 +73,18 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        web.addJavascriptInterface(new Bridge(this, this::retryNow), "Daljinski");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
-                if (req.isForMainFrame()) {
-                    loadedHost = null;
-                    setStatus("Ne mogu da se povežem sa TV-om. Da li je TV plejer otvoren? "
-                            + "Tražim ponovo… (dodirnite ovde za ručni unos adrese)");
-                    startDiscovery();
-                }
+                if (req.isForMainFrame()) showOffline();
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
+            public void onReceivedError(WebView view, int code, String desc, String failingUrl) {
+                // Android 5.x
+                if (failingUrl != null && failingUrl.startsWith("http")) showOffline();
             }
 
             // Linkove van TV-a (npr. Google prijava) otvaramo u pregledaču,
@@ -68,6 +92,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
+                if ("file".equals(u.getScheme())) return false;
                 if (loadedHost != null && loadedHost.equals(u.getAuthority())) return false;
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, u));
@@ -77,7 +102,10 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (loadedHost != null) setStatus("Povezano sa TV-om (" + loadedHost + ")");
+                if (loadedHost != null && url != null && url.startsWith("http")) {
+                    offline = false;
+                    setStatus("Povezano sa TV-om (" + loadedHost + ")");
+                }
             }
         });
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -89,12 +117,15 @@ public class MainActivity extends Activity {
             open(saved);
         } else {
             setStatus("Tražim TV plejer na kućnoj mreži… (dodirnite ovde za ručni unos adrese)");
+            // Ako ga ne nađemo brzo, prikaži "Za kasnije" da telefon bude koristan i bez TV-a
+            handler.postDelayed(() -> { if (loadedHost == null && !offline) showOffline(); }, 6000);
         }
         startDiscovery();
     }
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         stopDiscovery();
         web.destroy();
         super.onDestroy();
@@ -111,6 +142,31 @@ public class MainActivity extends Activity {
         Tv.setHost(this, host);
         setStatus("Povezujem se sa TV-om (" + host + ")…");
         web.loadUrl("http://" + host + "/");
+    }
+
+    /** TV nije dostupan: prikaži stranicu "Za kasnije" i nastavi da tražiš TV. */
+    private void showOffline() {
+        loadedHost = null;
+        setStatus("TV nije dostupan. Tražim ga… (dodirnite ovde za ručni unos adrese)");
+        if (!offline) {
+            offline = true;
+            web.loadUrl("file:///android_asset/offline.html");
+            handler.removeCallbacks(ping);
+            handler.postDelayed(ping, 5000);
+        }
+        startDiscovery();
+    }
+
+    /** "Pokušaj ponovo" sa stranice. */
+    private void retryNow() {
+        String h = Tv.host(this);
+        loadedHost = null;
+        if (h != null) {
+            offline = false;
+            open(h);
+        } else {
+            startDiscovery();
+        }
     }
 
     private void setStatus(final String text) {

@@ -24,32 +24,40 @@ public class ShareActivity extends Activity {
             return;
         }
         final String link = m.group();
+        // YouTube šalje naslov snimka kao "subject"
+        String subject = getIntent().getStringExtra(Intent.EXTRA_SUBJECT);
+        final String title = subject == null ? "" : subject.replaceFirst("^(Watch|Pogledajte) ", "")
+                .replaceFirst(" on YouTube$", "").replaceAll("^\"|\"$", "");
 
         final String host = Tv.host(this);
-        if (host == null) {
-            toast("Prvo otvorite TV daljinski da pronađe TV.");
-            startActivity(new Intent(this, MainActivity.class));
-            finish();
-            return;
-        }
-
         new AlertDialog.Builder(this)
-                .setTitle("Pošalji na TV")
-                .setItems(new String[]{"Pusti sada", "Dodaj u red"}, (d, which) ->
-                        send(host, which == 0 ? "/api/play" : "/api/queue/add", link,
-                                which == 0 ? "Pušta se na TV-u." : "Dodato u red."))
+                .setTitle("TV daljinski")
+                .setItems(new String[]{"Pusti sada na TV-u", "Dodaj u red na TV-u", "Sačuvaj za kasnije"}, (d, which) -> {
+                    if (which == 2 || host == null) {
+                        Later.add(this, link, title);
+                        toast(host == null && which != 2
+                                ? "TV još nije pronađen. Sačuvano za kasnije."
+                                : "Sačuvano za kasnije. Naći ćete ga u daljinskom: Red → Za kasnije.");
+                        finish();
+                        return;
+                    }
+                    send(host, which == 0 ? "/api/play" : "/api/queue/add", link, title,
+                            which == 0 ? "Pušta se na TV-u." : "Dodato u red.");
+                })
                 .setOnCancelListener(d -> finish())
                 .show();
     }
 
-    private void send(String host, String path, String link, String ok) {
+    private void send(String host, String path, String link, String title, String ok) {
         new Thread(() -> {
             String msg;
             try {
                 Tv.send(host, path, "url", link);
                 msg = ok;
             } catch (Exception e) {
-                msg = "TV ne odgovara. Da li je TV plejer otvoren?";
+                // TV nije uključen: ništa se ne gubi
+                Later.add(this, link, title);
+                msg = "TV nije dostupan. Snimak je sačuvan za kasnije.";
             }
             final String m = msg;
             runOnUiThread(() -> {
