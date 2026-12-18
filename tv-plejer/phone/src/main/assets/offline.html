@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV daljinski</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: system-ui, -apple-system, Roboto, sans-serif; background: #0F1115; color: #F2F2F0; }
+  button, input { font: inherit; color: inherit; }
+  button { border: 0; cursor: pointer; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px; }
+  h1 { margin: 0; font-size: 22px; }
+  h2 { margin: 0; font-size: 20px; }
+  .status { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; color: #A9ADB5; }
+  .dot { width: 8px; height: 8px; border-radius: 4px; background: #A9ADB5; }
+  .card { background: #1C1F25; border-radius: 18px; padding: 16px; margin: 18px 0; line-height: 1.45; color: #C4C8CE; font-size: 14px; }
+  .btn { height: 46px; padding: 0 18px; border-radius: 14px; background: #262A31; font-weight: 600; }
+  .btn.accent { background: #F2A93B; color: #0F1115; }
+  .field { display: flex; gap: 8px; margin: 12px 0 18px; }
+  .field input { flex: 1; min-width: 0; height: 50px; padding: 0 16px; border-radius: 25px; border: 2px solid transparent; background: #1C1F25; outline: none; }
+  .field input:focus { border-color: #F2A93B; }
+  .item { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #1F232A; }
+  .t { flex-shrink: 0; width: 112px; aspect-ratio: 16 / 9; border-radius: 8px; background: #262A32 center / cover no-repeat; }
+  .info { flex: 1; min-width: 0; }
+  .info b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; line-height: 1.3; }
+  .ib { width: 44px; height: 40px; border-radius: 10px; background: #262A31; display: flex; align-items: center; justify-content: center; }
+  .muted { color: #A9ADB5; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TV daljinski</h1>
+  <div class="status"><span class="dot"></span><span>TV nije dostupan. Tražim ga…</span></div>
+
+  <div class="card">
+    TV plejer trenutno nije uključen ili telefon nije na kućnoj mreži.
+    Možete da čuvate snimke <b style="color:#F2F2F0">za kasnije</b>: kad se povežete sa TV-om,
+    naći ćete ih u delu <b style="color:#F2F2F0">Red → Za kasnije</b>.
+    <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+      <button class="btn accent" onclick="Daljinski.retry()">Pokušaj ponovo</button>
+    </div>
+  </div>
+
+  <h2>Sačuvaj link</h2>
+  <form class="field" onsubmit="save(); return false;">
+    <input id="link" placeholder="Nalepite YouTube link" autocomplete="off">
+    <button class="btn accent" type="submit">Sačuvaj</button>
+  </form>
+
+  <h2>Za kasnije</h2>
+  <div id="list" style="margin-top:8px"></div>
+</main>
+<script>
+var X = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+function esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+function videoId(url) {
+  var m = (url || '').match(/(?:v=|\/shorts\/|youtu\.be\/|\/live\/)([A-Za-z0-9_-]{6,})/);
+  return m ? m[1] : null;
+}
+function render() {
+  var list = [];
+  try { list = JSON.parse(Daljinski.laterJson()); } catch (e) { }
+  var box = document.getElementById('list');
+  box.innerHTML = '';
+  if (!list.length) {
+    box.innerHTML = '<div class="muted">Ništa nije sačuvano. U YouTube aplikaciji: Deli → TV daljinski.</div>';
+    return;
+  }
+  list.forEach(function (it, i) {
+    var id = videoId(it.url);
+    var r = document.createElement('div');
+    r.className = 'item';
+    r.innerHTML = '<div class="t"' + (id ? ' style="background-image:url(\'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg\')"' : '') + '></div>' +
+      '<div class="info"><b>' + esc(it.title) + '</b></div>';
+    var del = document.createElement('button');
+    del.className = 'ib'; del.innerHTML = X; del.setAttribute('aria-label', 'Ukloni');
+    del.onclick = function () { Daljinski.laterRemove(i); render(); };
+    r.appendChild(del);
+    box.appendChild(r);
+  });
+}
+function save() {
+  var v = document.getElementById('link').value.trim();
+  var m = v.match(/https?:\/\/\S+/);
+  if (!m) return;
+  Daljinski.laterAdd(m[0], '');
+  document.getElementById('link').value = '';
+  render();
+}
+render();
+</script>
+</body>
+</html>
