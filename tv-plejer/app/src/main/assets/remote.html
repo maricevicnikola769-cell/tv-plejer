@@ -152,6 +152,14 @@
       <button class="chip" onclick="clearQueue()">Isprazni</button>
     </div>
     <div id="queue"></div>
+    <div id="laterBox" style="display:none; margin-top:28px">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px">
+        <h2 style="margin:0">Za kasnije</h2>
+        <button class="chip" onclick="laterAllToQueue()">Sve u red</button>
+      </div>
+      <div class="muted" style="font-size:13px; margin-bottom:6px">Sačuvano na ovom telefonu (radi i kad TV nije uključen).</div>
+      <div id="later"></div>
+    </div>
   </section>
 
   <!-- PRETRAGA -->
@@ -181,8 +189,22 @@
       <a id="codeLink" class="btn accent" target="_blank">Otvori Google prijavu</a>
     </div>
     <div id="logged" style="display:none">
-      <div class="acct"><div id="avatar" class="avatar"></div><div><b id="accName"></b><div class="muted" style="font-size:13px">Prijavljeni ste</div></div></div>
-      <button class="btn wide" style="width:100%" onclick="logout()">Odjavi se</button>
+      <div class="acct"><div id="avatar" class="avatar"></div><div><b id="accName"></b><div id="accSub" class="muted" style="font-size:13px">Prijavljeni ste</div></div></div>
+      <div class="card" style="margin-bottom:12px">
+        <div id="lockState" style="font-weight:600"></div>
+        <div id="lockInfo" class="muted" style="font-size:13px; margin-top:4px; line-height:1.4"></div>
+        <button class="btn wide" id="lockBtn" style="width:100%; margin-top:12px" onclick="askPin(lockedNow ? 'clear' : 'set')"></button>
+      </div>
+      <button class="btn wide" style="width:100%" onclick="lockedNow ? askPin('logout') : doLogout('')">Odjavi se</button>
+    </div>
+    <div id="pinBox" class="card" style="display:none; margin-top:12px">
+      <div id="pinTitle" style="font-weight:600; margin-bottom:10px"></div>
+      <form class="field" style="margin:0" onsubmit="pinOk(); return false;">
+        <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN (4–8 cifara)">
+        <button class="btn accent" type="submit">U redu</button>
+      </form>
+      <div id="pinMsg" style="margin-top:8px; font-size:13px; color:#E8756A"></div>
+      <button class="chip" style="margin-top:8px" onclick="hidePin()">Otkaži</button>
     </div>
   </section>
 </main>
@@ -207,6 +229,8 @@ function getJson(u) { return fetch(u).then(function (r) { return r.json(); }); }
 
 var ICON_PLAY = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
 var ICON_ADD = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+var ICON_LATER = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+var D = window.Daljinski || null; // postoji samo u aplikaciji TV daljinski
 var ICON_X = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 function videoId(url) {
@@ -230,7 +254,7 @@ function showTab(name) {
   var bs = document.querySelectorAll('nav button');
   for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].getAttribute('data-tab') === name ? 'on' : '';
   window.scrollTo(0, 0);
-  if (name === 'queue') { lastQueue = ''; loadQueue(); }
+  if (name === 'queue') { lastQueue = ''; loadQueue(); loadLater(); }
 }
 
 // ---------- Komande ----------
@@ -284,6 +308,12 @@ function row(it, opts) {
   if (opts.remove) { s.innerHTML = ICON_X; s.setAttribute('aria-label', 'Ukloni iz reda'); s.onclick = opts.remove; }
   else { s.innerHTML = ICON_ADD; s.setAttribute('aria-label', 'Dodaj u red'); s.onclick = function () { enqueue(it.url, it.title); }; }
   acts.appendChild(s);
+  if (D && !opts.remove) {
+    var l = document.createElement('button');
+    l.className = 'ib'; l.innerHTML = ICON_LATER; l.setAttribute('aria-label', 'Sačuvaj za kasnije');
+    l.onclick = function () { D.laterAdd(it.url, it.title || ''); toast('Sačuvano za kasnije (Red → Za kasnije).'); loadLater(); };
+    acts.appendChild(l);
+  }
   r.appendChild(acts);
   return r;
 }
@@ -350,11 +380,48 @@ function loadQueue() {
   }).catch(function () {});
 }
 
-// ---------- Prijava ----------
-var loginStarted = false;
-function startLogin() {
-  getJson('/api/login/start').then(function (o) {
-    if (o.error) { $('account').textContent = 'Greška: ' + o.error; return; }
+// ---------- Za kasnije (čuva telefon) ----------
+function loadLater() {
+  if (!D) return;
+  var list = [];
+  try { list = JSON.parse(D.laterJson()); } catch (e) { }
+  $('laterBox').style.display = 'block';
+  var box = $('later');
+  box.innerHTML = '';
+  if (!list.length) {
+    box.innerHTML = '<div class="muted">Ništa nije sačuvano. U YouTube aplikaciji: Deli → TV daljinski → Sačuvaj za kasnije.</div>';
+    return;
+  }
+  list.forEach(function (it, i) {
+    box.appendChild(row(it, {
+      onPlay: function () { D.laterRemove(i); setTimeout(loadLater, 300); },
+      remove: function () { D.laterRemove(i); loadLater(); }
+    }));
+  });
+}
+function laterAllToQueue() {
+  if (!D) return;
+  var list = [];
+  try { list = JSON.parse(D.laterJson()); } catch (e) { }
+  if (!list.length) return;
+  var chain = Promise.resolve();
+  list.forEach(function (it) {
+    chain = chain.then(function () {
+      return fetch('/api/queue/add?url=' + encodeURIComponent(it.url) + '&title=' + encodeURIComponent(it.title || ''));
+    });
+  });
+  chain.then(function () { D.laterClear(); loadLater(); lastQueue = ''; loadQueue(); });
+}
+
+// ---------- Prijava i zaključavanje ----------
+var loginStarted = false, lockedNow = false, accountKey = '';
+function startLogin(pin) {
+  getJson('/api/login/start' + (pin ? '?pin=' + encodeURIComponent(pin) : '')).then(function (o) {
+    if (o.error) {
+      if (pin !== undefined) { $('pinMsg').textContent = o.error; return; }
+      $('account').textContent = 'Greška: ' + o.error; return;
+    }
+    hidePin();
     loginStarted = true;
     $('code').textContent = o.user_code;
     $('codeLink').href = o.verification_url;
@@ -362,11 +429,46 @@ function startLogin() {
     $('account').textContent = 'Čekam da potvrdite prijavu na Google stranici…';
   });
 }
-function logout() { fetch('/api/logout').then(checkAccount); }
+function doLogout(pin) {
+  getJson('/api/logout?pin=' + encodeURIComponent(pin)).then(function (o) {
+    if (o.error) { $('pinMsg').textContent = o.error; return; }
+    hidePin(); accountKey = ''; checkAccount();
+  });
+}
+
+var pinAction = '';
+function askPin(action) {
+  pinAction = action;
+  $('pinTitle').textContent = {
+    set: 'Izaberite PIN za zaključavanje (zapamtite ga!)',
+    clear: 'Upišite PIN da otključate nalog',
+    logout: 'Upišite PIN da odjavite nalog',
+    login: 'Nalog je zaključan. Upišite PIN da se prijavite ponovo'
+  }[action];
+  $('pin').value = '';
+  $('pinMsg').textContent = '';
+  $('pinBox').style.display = 'block';
+  $('pin').focus();
+}
+function hidePin() { $('pinBox').style.display = 'none'; pinAction = ''; }
+function pinOk() {
+  var pin = $('pin').value.trim();
+  if (!/^\d{4,8}$/.test(pin)) { $('pinMsg').textContent = 'PIN mora imati 4 do 8 cifara.'; return; }
+  if (pinAction === 'logout') return doLogout(pin);
+  if (pinAction === 'login') return startLogin(pin);
+  getJson('/api/lock/' + pinAction + '?pin=' + encodeURIComponent(pin)).then(function (o) {
+    if (o.error) { $('pinMsg').textContent = o.error; return; }
+    hidePin(); accountKey = ''; checkAccount();
+  });
+}
 
 function checkAccount() {
   getJson('/api/login/status').then(function (s) {
     if (!s.configured) { $('account').textContent = 'Prijava još nije podešena (nedostaju Google ključevi).'; return; }
+    lockedNow = !!s.locked;
+    var key = s.state + '|' + s.name + '|' + lockedNow + '|' + loginStarted;
+    if (key === accountKey) return; // ništa se nije promenilo: ne diramo ekran (ni polje za PIN)
+    accountKey = key;
     if (s.state === 'ok') {
       $('account').style.display = 'none';
       $('login').style.display = 'none';
@@ -374,6 +476,11 @@ function checkAccount() {
       $('feedChips').style.display = 'flex';
       $('accName').textContent = s.name || 'Vaš nalog';
       $('avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
+      $('lockState').textContent = lockedNow ? '🔒 Nalog je zaključan' : 'Nalog nije zaključan';
+      $('lockInfo').textContent = lockedNow
+        ? 'Bez PIN-a niko sa drugog telefona ne može da odjavi vaš nalog ili prijavi drugi. Svi i dalje mogu da puštaju snimke.'
+        : 'Zaključajte PIN-om da niko sa drugog daljinskog ne može da odjavi vaš nalog ili ga zameni drugim.';
+      $('lockBtn').textContent = lockedNow ? 'Otključaj' : 'Zaključaj nalog PIN-om';
       loginStarted = false;
     } else {
       $('logged').style.display = 'none';
@@ -381,14 +488,14 @@ function checkAccount() {
       $('account').style.display = 'block';
       if (!loginStarted) {
         $('account').innerHTML = '<p>Prijavite se da biste videli pretplate, kanale i snimke koji vam se sviđaju.</p>' +
-          '<button class="btn accent" onclick="startLogin()">Prijavi se</button>';
+          '<button class="btn accent" onclick="' + (lockedNow ? "askPin('login')" : 'startLogin()') + '">Prijavi se</button>';
       }
     }
   }).catch(function () {});
 }
 
 // ---------- Stanje plejera ----------
-var lastTracks = '', lastThumb = '';
+var lastTracks = '', lastThumb = '', fails = 0;
 function refresh() {
   getJson('/api/state').then(function (s) {
     $('dot').className = 'dot ok';
@@ -425,9 +532,12 @@ function refresh() {
         sel.appendChild(o);
       });
     }
+    fails = 0;
   }).catch(function () {
     $('dot').className = 'dot';
     $('conn').textContent = 'TV ne odgovara…';
+    // U aplikaciji: posle ~6 sekundi bez TV-a pređi na "Za kasnije"
+    if (D && ++fails >= 3) { fails = 0; D.retry(); }
   });
 }
 
@@ -435,6 +545,7 @@ setInterval(function () { refresh(); loadQueue(); }, 2000);
 setInterval(checkAccount, 4000);
 refresh();
 loadQueue();
+loadLater();
 checkAccount();
 </script>
 </body>
