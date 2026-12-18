@@ -27,6 +27,11 @@
   .thumb.has svg { display: none; }
   .live { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 6px; background: #E8756A; color: #0F1115; font-size: 12px; font-weight: 700; display: none; }
   .now-title { font-size: 17px; font-weight: 600; line-height: 1.35; margin-top: 12px; }
+  .who { display: none; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: #A9ADB5; }
+  .who b { color: #F2F2F0; font-weight: 600; }
+  .who i { width: 8px; height: 8px; border-radius: 4px; background: #F2A93B; }
+  .who.st i { background: #6AA8F7; }
+  .hint { display: none; margin-top: 8px; font-size: 13px; color: #A9ADB5; line-height: 1.4; }
   .bar { height: 4px; border-radius: 2px; background: #33373F; margin-top: 14px; overflow: hidden; }
   .bar div { height: 4px; width: 0; background: #F2A93B; }
   .times { display: flex; justify-content: space-between; font-size: 12px; color: #A9ADB5; margin-top: 8px; }
@@ -99,6 +104,8 @@
         <span id="liveTag" class="live">UŽIVO</span>
       </div>
       <div id="nowTitle" class="now-title">Ništa se ne pušta.</div>
+      <div id="who" class="who"><i></i>Pušta: <b id="whoName">TV plejer</b></div>
+      <div id="stHint" class="hint">YouTube trenutno blokira TV plejer, pa ovaj snimak ide preko SmartTube-a. Kad završi, na TV-u pritisnite Nazad, ili ovde ⏭ za sledeći iz reda.</div>
       <div class="bar"><div id="prog"></div></div>
       <div class="times"><span id="pos">0:00</span><span id="dur"></span></div>
     </div>
@@ -389,7 +396,12 @@ function refresh() {
     $('nowTitle').textContent = s.title || 'Ništa se ne pušta.';
     $('icPause').style.display = s.playing ? '' : 'none';
     $('icPlay').style.display = s.playing ? 'none' : '';
-    var live = s.title && !s.duration;
+    var st = s.player === 'smarttube';
+    $('who').style.display = s.title ? 'flex' : 'none';
+    $('who').className = 'who' + (st ? ' st' : '');
+    $('whoName').textContent = st ? 'SmartTube' : 'TV plejer';
+    $('stHint').style.display = st ? 'block' : 'none';
+    var live = !st && s.title && !s.duration;
     $('liveTag').style.display = live ? 'block' : 'none';
     $('pos').textContent = s.title ? fmt(s.position) : '0:00';
     $('dur').textContent = live ? 'uživo' : (s.duration ? fmt(s.duration) : '');
