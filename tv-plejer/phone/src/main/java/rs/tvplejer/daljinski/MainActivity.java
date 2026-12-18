@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
     private WifiManager.MulticastLock lock;
     private String loadedHost;
     private boolean offline;
+    private boolean pageOk; // stranica TV-a se zaista učitala
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     /** Dok je TV nedostupan, svakih 5 sekundi proverava da li se pojavio. */
@@ -104,6 +105,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 if (loadedHost != null && url != null && url.startsWith("http")) {
                     offline = false;
+                    pageOk = true;
                     setStatus("Povezano sa TV-om (" + loadedHost + ")");
                 }
             }
@@ -141,7 +143,17 @@ public class MainActivity extends Activity {
         loadedHost = host;
         Tv.setHost(this, host);
         setStatus("Povezujem se sa TV-om (" + host + ")…");
+        pageOk = false;
+        offline = false;
+        handler.removeCallbacks(ping);
         web.loadUrl("http://" + host + "/");
+        // Ako TV ne odgovori za 6 sekundi, ne čekamo: prikaži "Za kasnije"
+        handler.postDelayed(() -> {
+            if (!pageOk && !offline && host.equals(loadedHost)) {
+                web.stopLoading();
+                showOffline();
+            }
+        }, 6000);
     }
 
     /** TV nije dostupan: prikaži stranicu "Za kasnije" i nastavi da tražiš TV. */
