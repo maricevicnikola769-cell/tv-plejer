@@ -203,10 +203,28 @@ public class PlayerActivity extends Activity {
 
     /** Ako je SmartTube instaliran, pušta snimak u njemu. */
     private boolean openInSmartTube(String url) {
+        android.content.pm.PackageManager pm = getPackageManager();
+        // 1) Ko sve na uređaju otvara YouTube linkove? Tražimo SmartTube među njima.
+        String[] links = {url, "vnd.youtube:" + ImageLoader.videoId(url)};
+        for (String link : links) {
+            try {
+                Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+                for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(probe, 0)) {
+                    String pkg = ri.activityInfo.packageName;
+                    if (!isSmartTube(pkg)) continue;
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+                    i.setClassName(pkg, ri.activityInfo.name);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                }
+            } catch (Exception ignored) { }
+        }
+        // 2) Poznata imena paketa, sa linkom
         String[] pkgs = {"com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv"};
         for (String pkg : pkgs) {
             try {
-                getPackageManager().getPackageInfo(pkg, 0);
+                pm.getPackageInfo(pkg, 0);
                 Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                 i.setPackage(pkg);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -214,7 +232,23 @@ public class PlayerActivity extends Activity {
                 return true;
             } catch (Exception ignored) { }
         }
+        // 3) Bar otvori SmartTube
+        for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(0)) {
+            if (!isSmartTube(ai.packageName)) continue;
+            Intent launch = pm.getLaunchIntentForPackage(ai.packageName);
+            if (launch == null) continue;
+            try {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                return true;
+            } catch (Exception ignored) { }
+        }
         return false;
+    }
+
+    private static boolean isSmartTube(String pkg) {
+        String p = pkg.toLowerCase(java.util.Locale.ROOT);
+        return p.contains("smarttube") || p.contains("videomanager") || p.contains("liskovsoft");
     }
 
     private void start(long positionMs) {
