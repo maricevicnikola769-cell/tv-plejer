@@ -45,6 +45,10 @@ public class PlayerActivity extends Activity {
     private int trackIndex = 0;
     private String loadingUrl;
     private boolean destroyed = false;
+    /** Snimak je predat SmartTube-u; kad se vratite (Nazad), nastavljamo red. */
+    private boolean handedOff = false;
+    /** Naslov iz reda (poznat pre učitavanja), da daljinski zna šta se pušta. */
+    private String queueTitle;
     /** Pozicija od koje treba nastaviti posle ponovnog učitavanja (npr. promena kvaliteta). */
     private long resumeAtMs = 0;
     /** Koliko puta smo za trenutni snimak ponovo pokusali posle greske 403. */
@@ -131,7 +135,20 @@ public class PlayerActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        handedOff = false;
+        queueTitle = null;
         load(intent.getStringExtra(EXTRA_URL));
+    }
+
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        // Vratili ste se iz SmartTube-a: pusti sledeći iz reda, ili zatvori plejer
+        if (handedOff) {
+            handedOff = false;
+            if (PlayQueue.peek() != null) playNext();
+            else finish();
+        }
     }
 
     @Override
@@ -179,10 +196,12 @@ public class PlayerActivity extends Activity {
                 runOnUiThread(() -> {
                     if (!destroyed && url.equals(loadingUrl)) {
                         if (isBotBlock(e) && openInSmartTube(url)) {
+                            handedOff = true;
+                            showMessage("Snimak se pušta u SmartTube-u (YouTube trenutno blokira TV plejer).\n"
+                                    + "Kad završi, pritisnite Nazad: nastavljam sa sledećim iz reda.", 0);
                             android.widget.Toast.makeText(getApplicationContext(),
                                     "YouTube trenutno blokira TV plejer. Puštam u SmartTube-u.",
                                     android.widget.Toast.LENGTH_LONG).show();
-                            finish();
                             return;
                         }
                         showMessage("Ne mogu da učitam snimak:\n" + e.getMessage(), 0);
@@ -214,7 +233,7 @@ public class PlayerActivity extends Activity {
                     if (!isSmartTube(pkg)) continue;
                     Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
                     i.setClassName(pkg, ri.activityInfo.name);
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    // bez NEW_TASK: Nazad iz SmartTube-a vraća u TV plejer
                     startActivity(i);
                     return true;
                 }
@@ -227,7 +246,6 @@ public class PlayerActivity extends Activity {
                 pm.getPackageInfo(pkg, 0);
                 Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                 i.setPackage(pkg);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(i);
                 return true;
             } catch (Exception ignored) { }
@@ -390,17 +408,22 @@ public class PlayerActivity extends Activity {
 
     /** Pušta sledeći snimak iz reda; ako je red prazan, ne radi ništa. */
     public void playNext() {
+        handedOff = false;
         PlayQueue.Entry e = PlayQueue.next();
         if (e == null) {
             showMessage("Red je prazan.", 3000);
             return;
         }
+        queueTitle = e.title;
         load(e.url);
     }
 
     public JSONObject state() throws Exception {
         JSONObject o = new JSONObject();
-        o.put("title", playback != null ? playback.title : "");
+        String title = playback != null ? playback.title : "";
+        if (handedOff && title.isEmpty()) title = queueTitle != null ? queueTitle : "Snimak u SmartTube-u";
+        o.put("title", title);
+        o.put("player", handedOff ? "smarttube" : "tvplejer");
         o.put("url", loadingUrl == null ? "" : loadingUrl);
         o.put("playing", player.getPlayWhenReady());
         o.put("position", player.getCurrentPosition() / 1000);
