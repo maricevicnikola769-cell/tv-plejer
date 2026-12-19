@@ -133,12 +133,30 @@
       <button data-q="720" onclick="setQuality(720)">720p</button>
     </div>
 
+    <div class="label">Titlovi</div>
+    <div class="selectwrap" style="margin-bottom:18px">
+      <select id="subs" aria-label="Titlovi" onchange="setSub(this.value)"><option value="-1">Isključeni</option></select>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A9ADB5" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </div>
+
+    <div class="label">Tajmer za spavanje <span id="sleepLeft" style="color:#F2A93B"></span></div>
+    <div class="seg" id="sleep">
+      <button data-s="sleepoff" onclick="cmd('sleepoff')">Isklj.</button>
+      <button data-s="sleep15" onclick="cmd('sleep15')">15</button>
+      <button data-s="sleep30" onclick="cmd('sleep30')">30</button>
+      <button data-s="sleep60" onclick="cmd('sleep60')">60</button>
+      <button data-s="sleepend" onclick="cmd('sleepend')">Kraj</button>
+    </div>
+
     <div class="label">Jezik zvuka</div>
     <div class="two">
       <div class="selectwrap">
         <select id="tracks" aria-label="Jezik zvuka" onchange="setTrack(this.value)"><option>—</option></select>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A9ADB5" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </div>
+      <button class="btn" onclick="cmd('restart')" aria-label="Od početka">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4"/></svg>
+      </button>
       <button class="btn" onclick="cmd('stop')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Zaustavi
       </button>
@@ -170,9 +188,13 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>
       </button>
     </form>
-    <div class="chips" id="feedChips">
-      <button class="chip" id="chipSubs" onclick="feed('subs')">Pretplate</button>
-      <button class="chip" id="chipLiked" onclick="feed('liked')">Sviđa mi se</button>
+    <div class="chips">
+      <button class="chip" id="chip-history" onclick="loadList('history')">Nastavi gledanje</button>
+      <span id="feedChips" style="display:none; gap:8px; flex-wrap:wrap">
+        <button class="chip" id="chip-subs" onclick="loadList('subs')">Pretplate</button>
+        <button class="chip" id="chip-liked" onclick="loadList('liked')">Sviđa mi se</button>
+        <button class="chip" id="chip-playlists" onclick="loadList('playlists')">Plejliste</button>
+      </span>
     </div>
     <div id="msg"></div>
     <div id="results"></div>
@@ -193,7 +215,7 @@
       <div class="card" style="margin-bottom:12px">
         <div id="lockState" style="font-weight:600"></div>
         <div id="lockInfo" class="muted" style="font-size:13px; margin-top:4px; line-height:1.4"></div>
-        <button class="btn wide" id="lockBtn" style="width:100%; margin-top:12px" onclick="askPin(lockedNow ? 'clear' : 'set')"></button>
+        <button class="btn wide" id="lockBtn" style="width:100%; margin-top:12px; background:#2A2E36" onclick="askPin(lockedNow ? 'clear' : 'set')"></button>
       </div>
       <button class="btn wide" style="width:100%" onclick="lockedNow ? askPin('logout') : doLogout('')">Odjavi se</button>
     </div>
@@ -231,6 +253,7 @@ var ICON_PLAY = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentCo
 var ICON_ADD = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 var ICON_LATER = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
 var D = window.Daljinski || null; // postoji samo u aplikaciji TV daljinski
+var ICON_OPEN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 var ICON_X = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 function videoId(url) {
@@ -265,6 +288,7 @@ function markQuality(q) {
   for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].getAttribute('data-q') === String(q) ? 'on' : '';
 }
 function setTrack(i) { fetch('/api/track?i=' + i); }
+function setSub(i) { fetch('/api/sub?i=' + i); lastSubs = ''; }
 
 function play(url) {
   if (!url) return;
@@ -292,13 +316,22 @@ function row(it, opts) {
   var isDate = /^\d{4}-\d{2}-\d{2}$/.test(dur);
   var sub = esc(it.channel || '');
   if (isDate) sub += (sub ? ' · ' : '') + dur.substr(8, 2) + '.' + dur.substr(5, 2) + '.';
+  if (it.when) sub += (sub ? ' · ' : '') + esc(it.when);
   var badge = (!dur || isDate) ? '' : '<span class="' + (isLive ? 'lv' : '') + '">' + esc(dur) + '</span>';
-  var th = thumbUrl(it.url);
+  var th = it.thumb || thumbUrl(it.url);
   r.innerHTML = (opts.num ? '<div class="num">' + opts.num + '</div>' : '') +
     '<div class="t"' + (th ? ' style="background-image:url(\'' + th + '\')"' : '') + '>' + badge + '</div>' +
     '<div class="info"><b>' + esc(it.title) + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
   var acts = document.createElement('div');
   acts.className = 'acts';
+  if (it.playlistId) { // plejlista: jedno dugme, otvara njene snimke
+    var o = document.createElement('button');
+    o.className = 'ib accent'; o.innerHTML = ICON_OPEN; o.setAttribute('aria-label', 'Otvori plejlistu');
+    o.onclick = function () { openPlaylist(it); };
+    acts.appendChild(o);
+    r.appendChild(acts);
+    return r;
+  }
   var p = document.createElement('button');
   p.className = 'ib accent'; p.innerHTML = ICON_PLAY; p.setAttribute('aria-label', 'Pusti na TV-u');
   p.onclick = function () { if (opts.onPlay) opts.onPlay(); play(it.url); };
@@ -326,8 +359,9 @@ function render(list) {
 }
 
 function setChip(kind) {
-  $('chipSubs').className = 'chip' + (kind === 'subs' ? ' on' : '');
-  $('chipLiked').className = 'chip' + (kind === 'liked' ? ' on' : '');
+  ['history', 'subs', 'liked', 'playlists'].forEach(function (k) {
+    $('chip-' + k).className = 'chip' + (k === kind ? ' on' : '');
+  });
 }
 
 function go() {
@@ -347,12 +381,47 @@ function go() {
     .catch(function () { toast('TV ne odgovara.'); });
 }
 
-function feed(kind) {
+function loadList(kind) {
   setChip(kind);
   toast(kind === 'subs' ? 'Učitavam pretplate… (prvi put do jedan minut)' : 'Učitavam…');
   $('results').innerHTML = '';
-  getJson('/api/feed?kind=' + kind).then(render)
-    .catch(function () { toast('TV ne odgovara.'); });
+  var url = kind === 'history' ? '/api/history' : kind === 'playlists' ? '/api/playlists' : '/api/feed?kind=' + kind;
+  getJson(url).then(function (list) {
+    render(list);
+    if (kind === 'history' && !list.length) toast('Još niste počeli nijedan snimak.');
+  }).catch(function () { toast('TV ne odgovara.'); });
+}
+function feed(kind) { loadList(kind); }
+
+function openPlaylist(pl) {
+  toast('Učitavam plejlistu…');
+  $('results').innerHTML = '';
+  getJson('/api/playlist?id=' + encodeURIComponent(pl.playlistId)).then(function (list) {
+    if (list.error) { toast('Greška: ' + list.error); return; }
+    toast('');
+    var head = document.createElement('div');
+    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 8px';
+    head.innerHTML = '<b style="font-size:16px">' + esc(pl.title) + '</b>';
+    var all = document.createElement('button');
+    all.className = 'btn accent'; all.textContent = 'Pusti sve';
+    all.onclick = function () { playAll(list); };
+    if (list.length) head.appendChild(all);
+    $('results').appendChild(head);
+    if (!list.length) toast('Plejlista je prazna.');
+    list.forEach(function (it) { $('results').appendChild(row(it, {})); });
+  }).catch(function () { toast('TV ne odgovara.'); });
+}
+
+function playAll(list) {
+  fetch('/api/queue/clear').then(function () {
+    var chain = Promise.resolve();
+    list.slice(1).forEach(function (it) {
+      chain = chain.then(function () {
+        return fetch('/api/queue/add?url=' + encodeURIComponent(it.url) + '&title=' + encodeURIComponent(it.title || ''));
+      });
+    });
+    return chain;
+  }).then(function () { play(list[0].url); lastQueue = ''; loadQueue(); });
 }
 
 // ---------- Red ----------
@@ -473,7 +542,7 @@ function checkAccount() {
       $('account').style.display = 'none';
       $('login').style.display = 'none';
       $('logged').style.display = 'block';
-      $('feedChips').style.display = 'flex';
+      $('feedChips').style.display = 'contents';
       $('accName').textContent = s.name || 'Vaš nalog';
       $('avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
       $('lockState').textContent = lockedNow ? '🔒 Nalog je zaključan' : 'Nalog nije zaključan';
@@ -495,7 +564,7 @@ function checkAccount() {
 }
 
 // ---------- Stanje plejera ----------
-var lastTracks = '', lastThumb = '', fails = 0;
+var lastTracks = '', lastThumb = '', fails = 0, lastSubs = '';
 function refresh() {
   getJson('/api/state').then(function (s) {
     $('dot').className = 'dot ok';
@@ -520,6 +589,25 @@ function refresh() {
       $('thumb').className = 'thumb' + (th ? ' has' : '');
     }
     if (s.quality) markQuality(s.quality);
+    var skey = JSON.stringify(s.subs) + s.sub;
+    if (skey !== lastSubs) {
+      lastSubs = skey;
+      var ss = $('subs');
+      ss.innerHTML = '<option value="-1">' + (s.subs && s.subs.length ? 'Isključeni' : 'Nema titlova') + '</option>';
+      (s.subs || []).forEach(function (name, i) {
+        var o = document.createElement('option');
+        o.value = i; o.textContent = name; if (i === s.sub) o.selected = true;
+        ss.appendChild(o);
+      });
+    }
+    var sl = s.sleep || '';
+    $('sleepLeft').textContent = sl === 'end' ? '· posle ovog snimka' : sl ? '· ' + sl : '';
+    var sb = $('sleep').querySelectorAll('button');
+    for (var k = 0; k < sb.length; k++) {
+      var code = sb[k].getAttribute('data-s');
+      var on = sl === 'end' ? code === 'sleepend' : sl ? false : code === 'sleepoff';
+      sb[k].className = on ? 'on' : '';
+    }
     var key = JSON.stringify(s.tracks) + s.track;
     if (key !== lastTracks) {
       lastTracks = key;
