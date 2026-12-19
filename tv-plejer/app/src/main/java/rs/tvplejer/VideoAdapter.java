@@ -50,7 +50,8 @@ final class VideoAdapter extends BaseAdapter {
         boolean showLen = !live && !date && !d.isEmpty();
         len.setVisibility(showLen ? View.VISIBLE : View.GONE);
         len.setText(d);
-        ImageLoader.load((ImageView) v.findViewById(R.id.thumb), ImageLoader.thumbFor(it.url));
+        ImageLoader.load((ImageView) v.findViewById(R.id.thumb),
+                it.thumb != null ? it.thumb : ImageLoader.thumbFor(it.url));
         return v;
     }
 }

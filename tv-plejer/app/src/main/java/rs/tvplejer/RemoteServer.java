@@ -37,7 +37,7 @@ public class RemoteServer extends NanoHTTPD {
                 case "/api/search": {
                     String q = p.get("q");
                     if (q == null || q.trim().isEmpty()) return json("[]");
-                    return json(itemsJson(Yt.search(q.trim())));
+                    return json(itemsJson(Search.run(ctx, q.trim())));
                 }
 
                 case "/api/play": {
@@ -54,6 +54,27 @@ public class RemoteServer extends NanoHTTPD {
                         if (a != null && c != null) a.command(c);
                     });
                     return json("{\"ok\":true}");
+                }
+
+                case "/api/sub": {
+                    final int i = Integer.parseInt(p.get("i"));
+                    App.get().runOnMain(() -> {
+                        PlayerActivity a = PlayerActivity.current();
+                        if (a != null) a.setSub(i);
+                    });
+                    return json("{\"ok\":true}");
+                }
+
+                case "/api/history":
+                    return json(itemsJson(History.items(ctx)));
+
+                case "/api/playlists":
+                    return json(itemsJson(ChannelApi.playlists(ctx)));
+
+                case "/api/playlist": {
+                    String id = p.get("id");
+                    if (id == null || id.isEmpty()) return json("[]");
+                    return json(itemsJson(ChannelApi.videos(ctx, id, null).items));
                 }
 
                 case "/api/track": {
@@ -157,6 +178,9 @@ public class RemoteServer extends NanoHTTPD {
             o.put("channel", it.channel);
             o.put("duration", it.duration);
             o.put("url", it.url);
+            if (it.when != null) o.put("when", it.when);
+            if (it.thumb != null) o.put("thumb", it.thumb);
+            if (it.playlistId != null) o.put("playlistId", it.playlistId);
             arr.put(o);
         }
         return arr.toString();

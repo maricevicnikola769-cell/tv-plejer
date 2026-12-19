@@ -42,7 +42,8 @@ public class MainActivity extends Activity {
         sectionTitle = findViewById(R.id.sectionTitle);
         remoteChip = findViewById(R.id.remoteChip);
         grid = findViewById(R.id.results);
-        navs = new View[]{findViewById(R.id.navSubs), findViewById(R.id.navChannels), findViewById(R.id.navSearch),
+        navs = new View[]{findViewById(R.id.navSubs), findViewById(R.id.navHistory), findViewById(R.id.navChannels),
+                findViewById(R.id.navPlaylists), findViewById(R.id.navSearch),
                 findViewById(R.id.navLiked), findViewById(R.id.navQueue), findViewById(R.id.navPhone)};
 
         videoAdapter = new VideoAdapter(this, items, true);
@@ -55,6 +56,10 @@ public class MainActivity extends Activity {
                 return;
             }
             Yt.Item it = items.get(pos);
+            if (it.playlistId != null) {
+                ChannelActivity.openPlaylist(this, it.playlistId, it.title, it.thumb, it.when);
+                return;
+            }
             if (queueMode) PlayQueue.remove(pos);
             PlayerActivity.play(this, it.url);
         });
@@ -70,6 +75,8 @@ public class MainActivity extends Activity {
 
         findViewById(R.id.navSubs).setOnClickListener(v -> loadFeed("subs"));
         findViewById(R.id.navChannels).setOnClickListener(v -> showChannels());
+        findViewById(R.id.navHistory).setOnClickListener(v -> showHistory());
+        findViewById(R.id.navPlaylists).setOnClickListener(v -> showPlaylists());
         findViewById(R.id.navLiked).setOnClickListener(v -> loadFeed("liked"));
         findViewById(R.id.navQueue).setOnClickListener(v -> showQueue());
         findViewById(R.id.navPhone).setOnClickListener(v -> showConnect());
@@ -110,6 +117,7 @@ public class MainActivity extends Activity {
                 ? "Prijavljeni ste:\n" + Account.userName(this)
                 : "Niste prijavljeni");
         if (queueMode) showQueue();
+        else if ("Nastavi gledanje".equals(section)) showHistory();
     }
 
     private void select(int navId) {
@@ -120,6 +128,7 @@ public class MainActivity extends Activity {
     private void showMenu(final int pos) {
         if (channelMode || pos < 0 || pos >= items.size()) return;
         final Yt.Item it = items.get(pos);
+        if (it.playlistId != null) return;
         final boolean hasChannel = it.channelUrl != null && !it.channelUrl.isEmpty();
         List<String> opts = new ArrayList<>();
         opts.add("Pusti");
@@ -173,6 +182,40 @@ public class MainActivity extends Activity {
             try {
                 List<Yt.Item> found = liked ? Account.liked(this) : Account.subscriptionsFeed(this);
                 runOnUiThread(() -> { if (title.equals(section)) showItems(title, found, null); });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("Greška: " + e.getMessage()));
+            }
+        });
+    }
+
+    /** Snimci koje niste dogledali. */
+    private void showHistory() {
+        select(R.id.navHistory);
+        List<Yt.Item> list = History.items(this);
+        showItems("Nastavi gledanje", list, list.isEmpty()
+                ? "Ovde će biti snimci koje ste počeli da gledate. TV plejer pamti dokle ste stigli." : null);
+    }
+
+    /** Vaše YouTube plejliste. */
+    private void showPlaylists() {
+        select(R.id.navPlaylists);
+        final String title = "Moje plejliste";
+        if (!Account.loggedIn(this)) {
+            showItems(title, new ArrayList<>(), "Prvo se prijavite: TV daljinski na telefonu → Prijavi se.");
+            return;
+        }
+        section = title;
+        queueMode = false;
+        sectionTitle.setText(title);
+        status.setVisibility(View.VISIBLE);
+        status.setText("Učitavam plejliste…");
+        bg.execute(() -> {
+            try {
+                final List<Yt.Item> found = ChannelApi.playlists(this);
+                runOnUiThread(() -> {
+                    if (title.equals(section)) showItems(title, found,
+                            found.isEmpty() ? "Nemate nijednu plejlistu na YouTube nalogu." : null);
+                });
             } catch (Exception e) {
                 runOnUiThread(() -> status.setText("Greška: " + e.getMessage()));
             }
@@ -270,7 +313,7 @@ public class MainActivity extends Activity {
         status.setText("Tražim…");
         bg.execute(() -> {
             try {
-                List<Yt.Item> found = Yt.search(q);
+                List<Yt.Item> found = Search.run(this, q);
                 runOnUiThread(() -> {
                     if (!title.equals(section)) return;
                     showItems(title, found, null);

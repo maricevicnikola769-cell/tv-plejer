@@ -87,7 +87,14 @@ final class ChannelApi {
             JSONObject cd = arr.getJSONObject(i).optJSONObject("contentDetails");
             if (cd != null && !cd.optString("videoId", "").isEmpty()) ids.add(cd.optString("videoId", ""));
         }
-        if (ids.isEmpty()) return page;
+        page.items.addAll(byIds(c, ids));
+        return page;
+    }
+
+    /** Detalji (naslov, trajanje, kanal, datum) za do 50 snimaka odjednom, istim redom. */
+    static List<Yt.Item> byIds(Context c, List<String> ids) throws Exception {
+        List<Yt.Item> out = new ArrayList<>();
+        if (ids.isEmpty()) return out;
         StringBuilder joined = new StringBuilder();
         for (String id : ids) { if (joined.length() > 0) joined.append(','); joined.append(id); }
 
@@ -113,9 +120,55 @@ final class ChannelApi {
             else if ("upcoming".equals(lb)) it.duration = "USKORO";
             else it.duration = duration(cd == null ? "" : cd.optString("duration", ""));
             it.when = ago(sn.optString("publishedAt", ""));
-            page.items.add(it);
+            out.add(it);
         }
-        return page;
+        return out;
+    }
+
+    /** Pretraga preko naloga (zvanični API; ~100 pretraga dnevno). */
+    static List<Yt.Item> search(Context c, String q) throws Exception {
+        JSONObject r = Account.api(c, "search?part=id&type=video&maxResults=25&q=" + Account.enc(q));
+        List<String> ids = new ArrayList<>();
+        JSONArray arr = r.optJSONArray("items");
+        if (arr != null) for (int i = 0; i < arr.length(); i++) {
+            JSONObject id = arr.getJSONObject(i).optJSONObject("id");
+            if (id != null && !id.optString("videoId", "").isEmpty()) ids.add(id.optString("videoId", ""));
+        }
+        return byIds(c, ids);
+    }
+
+    /** Vaše plejliste (kao stavke sa playlistId i sličicom). */
+    static List<Yt.Item> playlists(Context c) throws Exception {
+        List<Yt.Item> out = new ArrayList<>();
+        String page = "";
+        for (int n = 0; n < 4; n++) {
+            JSONObject r = Account.api(c, "playlists?part=snippet,contentDetails&mine=true&maxResults=50" + page);
+            JSONArray arr = r.optJSONArray("items");
+            if (arr != null) for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                JSONObject sn = o.getJSONObject("snippet");
+                JSONObject cd = o.optJSONObject("contentDetails");
+                Yt.Item it = new Yt.Item();
+                it.playlistId = o.optString("id", "");
+                it.title = sn.optString("title", "");
+                it.channel = "";
+                int count = cd == null ? 0 : cd.optInt("itemCount", 0);
+                it.when = count + " " + (count % 10 == 1 && count % 100 != 11 ? "snimak" : "snimaka");
+                it.duration = "";
+                it.url = "";
+                JSONObject th = sn.optJSONObject("thumbnails");
+                if (th != null) {
+                    JSONObject t = th.optJSONObject("medium");
+                    if (t == null) t = th.optJSONObject("default");
+                    if (t != null) it.thumb = t.optString("url", null);
+                }
+                if (!it.playlistId.isEmpty()) out.add(it);
+            }
+            String next = r.optString("nextPageToken", "");
+            if (next.isEmpty()) break;
+            page = "&pageToken=" + Account.enc(next);
+        }
+        return out;
     }
 
     private static final Pattern ISO = Pattern.compile("P(?:(\\d+)D)?T?(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?");

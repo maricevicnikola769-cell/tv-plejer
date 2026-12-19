@@ -32,7 +32,15 @@ import java.util.concurrent.Executors;
 
 /** Stranica kanala: svi snimci, prenosi uživo i kratki snimci. */
 public class ChannelActivity extends Activity {
-    private static final String EXTRA_URL = "url", EXTRA_NAME = "name";
+    private static final String EXTRA_URL = "url", EXTRA_NAME = "name",
+            EXTRA_PLAYLIST = "playlist", EXTRA_THUMB = "thumb", EXTRA_INFO = "info";
+
+    /** Ista stranica, ali za vašu plejlistu. */
+    public static void openPlaylist(Context c, String playlistId, String title, String thumb, String info) {
+        c.startActivity(new Intent(c, ChannelActivity.class)
+                .putExtra(EXTRA_PLAYLIST, playlistId).putExtra(EXTRA_NAME, title)
+                .putExtra(EXTRA_THUMB, thumb).putExtra(EXTRA_INFO, info));
+    }
 
     public static void open(Context c, String url, String name) {
         if (url == null || url.isEmpty()) {
@@ -60,6 +68,11 @@ public class ChannelActivity extends Activity {
     private String channelId;
     private String apiNext;
     private boolean apiAll; // ako lista samo "običnih" snimaka ne postoji, uzimamo sve
+    private String playlistId; // ako je otvorena plejlista umesto kanala
+
+    private String listFor(int tab, boolean all) {
+        return playlistId != null ? playlistId : ChannelApi.playlist(channelId, tab, all);
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -98,6 +111,16 @@ public class ChannelActivity extends Activity {
         }
         findViewById(R.id.playAll).setOnClickListener(v -> playAll());
 
+        playlistId = getIntent().getStringExtra(EXTRA_PLAYLIST);
+        if (playlistId != null) {
+            useApi = true;
+            String info = getIntent().getStringExtra(EXTRA_INFO);
+            subs.setText(info == null ? "Plejlista" : "Plejlista · " + info);
+            String thumb = getIntent().getStringExtra(EXTRA_THUMB);
+            if (thumb != null) ImageLoader.loadRound((ImageView) findViewById(R.id.avatar), thumb);
+            selectTab(0); // kartice se ne prikazuju
+            return;
+        }
         status.setText("Učitavam kanal…");
         final String url = getIntent().getStringExtra(EXTRA_URL);
         channelId = ChannelApi.channelId(url);
@@ -214,13 +237,13 @@ public class ChannelActivity extends Activity {
             ChannelApi.Page page;
             boolean all = false;
             try {
-                page = ChannelApi.videos(this, ChannelApi.playlist(channelId, idx, false), null);
+                page = ChannelApi.videos(this, listFor(idx, false), null);
             } catch (Exception e) {
                 page = null;
             }
             if (page == null && idx == ChannelApi.TAB_VIDEOS) {
                 try { // lista "običnih" ne postoji: prikaži sve snimke kanala
-                    page = ChannelApi.videos(this, ChannelApi.playlist(channelId, idx, true), null);
+                    page = ChannelApi.videos(this, listFor(idx, true), null);
                     all = true;
                 } catch (Exception e2) {
                     page = null;
@@ -251,7 +274,7 @@ public class ChannelActivity extends Activity {
         loading = true;
         final int gen = generation;
         final String token = apiNext;
-        final String list = ChannelApi.playlist(channelId, currentTab, apiAll);
+        final String list = listFor(currentTab, apiAll);
         bg.execute(() -> {
             try {
                 final ChannelApi.Page p = ChannelApi.videos(this, list, token);

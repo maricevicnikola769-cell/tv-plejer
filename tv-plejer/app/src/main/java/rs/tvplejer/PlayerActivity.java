@@ -7,12 +7,15 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.DefaultLoadControl;
 import com.google.android.exoplayer2.ExoPlayer;
 import com.google.android.exoplayer2.MediaItem;
@@ -21,6 +24,9 @@ import com.google.android.exoplayer2.Player;
 import com.google.android.exoplayer2.source.MediaSource;
 import com.google.android.exoplayer2.source.MergingMediaSource;
 import com.google.android.exoplayer2.source.ProgressiveMediaSource;
+import com.google.android.exoplayer2.source.SingleSampleMediaSource;
+import com.google.android.exoplayer2.ui.SubtitleView;
+import com.google.android.exoplayer2.util.MimeTypes;
 import com.google.android.exoplayer2.ui.StyledPlayerView;
 import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.upstream.DefaultHttpDataSource;
@@ -30,6 +36,8 @@ import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -54,6 +62,41 @@ public class PlayerActivity extends Activity {
     /** Koliko puta smo za trenutni snimak ponovo pokusali posle greske 403. */
     private int retry = 0;
     private static final int MAX_RETRY = 3;
+
+    private DefaultTrackSelector selector;
+    /** Izabrani titl (-1 = isključeni). */
+    private int subIndex = -1;
+    /** Sponzorski delovi trenutnog snimka (SponsorBlock). */
+    private volatile List<SponsorBlock.Segment> segments = new ArrayList<>();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private int ticks;
+
+    /** Tajmer za spavanje: vreme gašenja (0 = isključen) ili "posle ovog snimka". */
+    private static long sleepAt = 0;
+    private static boolean sleepAfterCurrent = false;
+
+    /** Svake sekunde: preskakanje sponzorskih delova, pamćenje pozicije, tajmer. */
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (destroyed) return;
+            handler.postDelayed(this, 1000);
+            if (sleepAt > 0 && System.currentTimeMillis() >= sleepAt) {
+                sleepAt = 0;
+                goToSleep();
+                return;
+            }
+            if (playback == null || playback.hlsUrl != null || !player.isPlaying()) return;
+            long pos = player.getCurrentPosition();
+            for (SponsorBlock.Segment sg : segments) {
+                if (pos >= sg.startMs && pos < sg.endMs - 500) {
+                    player.seekTo(sg.endMs);
+                    showMessage(SponsorBlock.label(sg.category), 2500);
+                    break;
+                }
+            }
+            if (++ticks % 5 == 0) saveHistory();
+        }
+    };
 
     /** Pokreće snimak na TV-u (iz liste ili sa telefona). */
     public static void play(Context ctx, String url) {
@@ -92,15 +135,25 @@ public class PlayerActivity extends Activity {
                 .setTargetBufferBytes(32 * 1024 * 1024)
                 .build();
         // Prenosi uživo nude i visoke rezolucije; stari box glatko pušta do 480p
-        DefaultTrackSelector selector = new DefaultTrackSelector(this);
+        selector = new DefaultTrackSelector(this);
         selector.setParameters(selector.buildUponParameters().setMaxVideoSize(854, 480));
         player = new ExoPlayer.Builder(this).setLoadControl(loadControl)
                 .setTrackSelector(selector).build();
         view.setPlayer(player);
+        SubtitleView sv = view.getSubtitleView();
+        if (sv != null) sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.25f);
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
                 // Snimak je završen: pusti sledeći iz reda
-                if (state == Player.STATE_ENDED) playNext();
+                if (state == Player.STATE_ENDED) {
+                    if (loadingUrl != null) History.remove(PlayerActivity.this, loadingUrl);
+                    if (sleepAfterCurrent) {
+                        sleepAfterCurrent = false;
+                        goToSleep();
+                    } else {
+                        playNext();
+                    }
+                }
             }
 
             @Override public void onPlayerError(PlaybackException e) {
@@ -128,6 +181,7 @@ public class PlayerActivity extends Activity {
             }
         });
         current = this;
+        handler.postDelayed(tick, 1000);
         load(getIntent().getStringExtra(EXTRA_URL));
     }
 
@@ -153,6 +207,8 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        saveHistory();
+        handler.removeCallbacksAndMessages(null);
         destroyed = true;
         if (current == this) current = null;
         player.release();
@@ -167,9 +223,11 @@ public class PlayerActivity extends Activity {
 
     private void load(final String url, final int mode) {
         if (url == null) return;
+        if (!url.equals(loadingUrl)) saveHistory(); // pamtimo dokle smo stigli u prethodnom
         loadingUrl = url;
         player.stop();
         playback = null;
+        segments = new ArrayList<>();
         showMessage("Učitavam…", 0);
         bg.execute(() -> {
             try {
@@ -179,10 +237,19 @@ public class PlayerActivity extends Activity {
                     if (destroyed || !url.equals(loadingUrl)) return;
                     playback = p;
                     trackIndex = p.tracks.isEmpty() ? 0 : Yt.preferredTrack(p.tracks);
+                    subIndex = preferredSub(p.subs);
                     long at = resumeAtMs;
                     resumeAtMs = 0;
+                    boolean resumed = false;
+                    if (at == 0 && p.hlsUrl == null) {
+                        long saved = History.position(PlayerActivity.this, url);
+                        if (saved > 0) { at = saved * 1000; resumed = true; }
+                    }
                     start(at);
+                    fetchSegments(url);
                     String msg = p.title;
+                    if (resumed) msg += "\nNastavljam od " + History.fmt(at / 1000) + "   (MENU → Od početka)";
+                    if (subIndex >= 0) msg += "\nTitlovi: " + p.subs.get(subIndex).name;
                     if (p.hlsUrl != null) msg += "\n● UŽIVO";
                     if (mode != Yt.MODE_NORMAL) msg += "\n(slabiji kvalitet, YouTube je odbio prvi format."
                             + " Pritisnite MENU → Kvalitet da probate ponovo.)";
@@ -281,11 +348,26 @@ public class PlayerActivity extends Activity {
             player.setPlayWhenReady(true);
             return;
         }
-        MediaSource video = source(playback.videoUrl);
-        MediaSource src = video;
+        List<MediaSource> parts = new ArrayList<>();
+        parts.add(source(playback.videoUrl));
         if (!playback.muxed && !playback.tracks.isEmpty()) {
-            src = new MergingMediaSource(video, source(playback.tracks.get(trackIndex).url));
+            parts.add(source(playback.tracks.get(trackIndex).url));
         }
+        if (subIndex >= 0 && subIndex < playback.subs.size()) {
+            Yt.Sub sub = playback.subs.get(subIndex);
+            MediaItem.SubtitleConfiguration cfg = new MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                    .setMimeType(MimeTypes.TEXT_VTT)
+                    .setLanguage(sub.lang)
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build();
+            DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                    .setUserAgent(HttpDownloader.BROWSER_UA)
+                    .setAllowCrossProtocolRedirects(true);
+            parts.add(new SingleSampleMediaSource.Factory(http).createMediaSource(cfg, C.TIME_UNSET));
+            selector.setParameters(selector.buildUponParameters().setPreferredTextLanguage(sub.lang));
+        }
+        MediaSource src = parts.size() == 1 ? parts.get(0)
+                : new MergingMediaSource(parts.toArray(new MediaSource[0]));
         player.setMediaSource(src);
         player.prepare();
         if (positionMs > 0) player.seekTo(positionMs);
@@ -327,13 +409,119 @@ public class PlayerActivity extends Activity {
     // ---------- Jezik zvuka ----------
 
     private void showMenu() {
-        String[] items = {"Jezik zvuka", "Kvalitet: " + Yt.MAX_HEIGHT + "p"};
+        String subName = playback != null && subIndex >= 0 && subIndex < playback.subs.size()
+                ? playback.subs.get(subIndex).name : "isključeni";
+        String[] items = {"Jezik zvuka", "Titlovi: " + subName, "Kvalitet: " + Yt.MAX_HEIGHT + "p",
+                "Tajmer za spavanje: " + sleepText(), "Od početka"};
         new AlertDialog.Builder(this)
                 .setTitle("Podešavanja")
                 .setItems(items, (d, which) -> {
-                    if (which == 0) chooseTrackDialog(); else chooseQualityDialog();
+                    if (which == 0) chooseTrackDialog();
+                    else if (which == 1) chooseSubDialog();
+                    else if (which == 2) chooseQualityDialog();
+                    else if (which == 3) chooseSleepDialog();
+                    else command("restart");
                 })
                 .show();
+    }
+
+    // ---------- Titlovi ----------
+
+    /** Po zapamćenom izboru: "off", "sr" (srpski ili prevod na srpski) ili oznaka jezika. */
+    private int preferredSub(List<Yt.Sub> subs) {
+        String pref = getSharedPreferences("podesavanja", MODE_PRIVATE).getString("titlovi", "off");
+        if ("off".equals(pref) || subs.isEmpty()) return -1;
+        // prvo pravi titl na tom jeziku, pa automatski, pa prevod
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < subs.size(); i++) {
+                Yt.Sub s = subs.get(i);
+                if (s.lang == null || !s.lang.startsWith(pref)) continue;
+                boolean auto = s.name.contains("(automatski");
+                if (pass == 0 && !auto) return i;
+                if (pass == 1) return i;
+            }
+        }
+        return -1;
+    }
+
+    private void chooseSubDialog() {
+        if (playback == null || playback.subs.isEmpty()) {
+            showMessage("Ovaj snimak nema titlove.", 3000);
+            return;
+        }
+        String[] names = new String[playback.subs.size() + 1];
+        names[0] = "Isključeni";
+        for (int i = 0; i < playback.subs.size(); i++) names[i + 1] = playback.subs.get(i).name;
+        new AlertDialog.Builder(this)
+                .setTitle("Titlovi")
+                .setSingleChoiceItems(names, subIndex + 1, (d, which) -> {
+                    d.dismiss();
+                    setSub(which - 1);
+                })
+                .show();
+    }
+
+    /** -1 = isključi. Izbor se pamti i za sledeće snimke. */
+    public void setSub(int index) {
+        if (playback == null || index < -1 || index >= playback.subs.size() || index == subIndex) return;
+        subIndex = index;
+        String pref = index < 0 ? "off" : playback.subs.get(index).lang;
+        if (pref == null) pref = "off";
+        if (pref.contains("-")) pref = pref.substring(0, pref.indexOf('-'));
+        getSharedPreferences("podesavanja", MODE_PRIVATE).edit().putString("titlovi", pref).apply();
+        start(player.getCurrentPosition());
+        showMessage(index < 0 ? "Titlovi isključeni" : "Titlovi: " + playback.subs.get(index).name, 3000);
+    }
+
+    // ---------- SponsorBlock i istorija ----------
+
+    private void fetchSegments(final String url) {
+        new Thread(() -> {
+            final List<SponsorBlock.Segment> found = SponsorBlock.fetch(ImageLoader.videoId(url));
+            runOnUiThread(() -> { if (url.equals(loadingUrl)) segments = found; });
+        }).start();
+    }
+
+    private void saveHistory() {
+        if (playback == null || playback.hlsUrl != null || loadingUrl == null || player == null) return;
+        long dur = player.getDuration();
+        if (dur <= 0) return;
+        History.save(this, loadingUrl, playback.title, player.getCurrentPosition() / 1000, dur / 1000);
+    }
+
+    // ---------- Tajmer za spavanje ----------
+
+    private static String sleepText() {
+        if (sleepAfterCurrent) return "posle ovog snimka";
+        if (sleepAt <= 0) return "isključen";
+        long min = Math.max(1, (sleepAt - System.currentTimeMillis() + 59999) / 60000);
+        return "još " + min + " min";
+    }
+
+    private void chooseSleepDialog() {
+        final String[] codes = {"sleepoff", "sleep15", "sleep30", "sleep60", "sleep90", "sleepend"};
+        String[] names = {"Isključen", "15 minuta", "30 minuta", "60 minuta", "90 minuta", "Posle ovog snimka"};
+        new AlertDialog.Builder(this)
+                .setTitle("Tajmer za spavanje")
+                .setItems(names, (d, which) -> command(codes[which]))
+                .show();
+    }
+
+    private void setSleep(int minutes, boolean afterCurrent) {
+        sleepAfterCurrent = afterCurrent;
+        sleepAt = minutes > 0 ? System.currentTimeMillis() + minutes * 60000L : 0;
+        showMessage("Tajmer za spavanje: " + sleepText(), 3000);
+    }
+
+    /** Vreme je: zaustavi snimak i zatvori plejer. */
+    private void goToSleep() {
+        sleepAfterCurrent = false;
+        sleepAt = 0;
+        saveHistory();
+        player.setPlayWhenReady(false);
+        android.widget.Toast.makeText(getApplicationContext(), "Tajmer za spavanje: laku noć!",
+                android.widget.Toast.LENGTH_LONG).show();
+        finish();
     }
 
     private void chooseQualityDialog() {
@@ -402,6 +590,17 @@ public class PlayerActivity extends Activity {
             case "q480": setQuality(480); break;
             case "q720": setQuality(720); break;
             case "stop": finish(); break;
+            case "restart":
+                if (loadingUrl != null) History.remove(this, loadingUrl);
+                player.seekTo(0);
+                showMessage("Od početka", 2000);
+                break;
+            case "sleepoff": setSleep(0, false); break;
+            case "sleep15": setSleep(15, false); break;
+            case "sleep30": setSleep(30, false); break;
+            case "sleep60": setSleep(60, false); break;
+            case "sleep90": setSleep(90, false); break;
+            case "sleepend": setSleep(0, true); break;
             default: break;
         }
     }
@@ -433,6 +632,11 @@ public class PlayerActivity extends Activity {
         JSONArray t = new JSONArray();
         if (playback != null) for (Yt.Track tr : playback.tracks) t.put(tr.name);
         o.put("tracks", t);
+        JSONArray sb = new JSONArray();
+        if (playback != null) for (Yt.Sub su : playback.subs) sb.put(su.name);
+        o.put("subs", sb);
+        o.put("sub", subIndex);
+        o.put("sleep", sleepAfterCurrent ? "end" : sleepAt > 0 ? sleepText() : "");
         return o;
     }
 
