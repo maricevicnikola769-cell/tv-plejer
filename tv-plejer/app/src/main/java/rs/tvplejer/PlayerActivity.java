@@ -44,6 +44,7 @@ import java.util.concurrent.Executors;
 
 public class PlayerActivity extends Activity {
     private static final String EXTRA_URL = "url";
+    static final String EXTRA_START = "start";
     private static volatile PlayerActivity current;
 
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
@@ -100,9 +101,13 @@ public class PlayerActivity extends Activity {
     };
 
     /** Pokreće snimak na TV-u (iz liste ili sa telefona). */
-    public static void play(Context ctx, String url) {
+    public static void play(Context ctx, String url) { play(ctx, url, 0); }
+
+    /** startSec > 0: nastavi od te sekunde (npr. kad telefon prebaci snimak na TV). */
+    public static void play(Context ctx, String url, long startSec) {
         Intent i = new Intent(ctx, PlayerActivity.class);
         i.putExtra(EXTRA_URL, url);
+        if (startSec > 0) i.putExtra(EXTRA_START, startSec);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ctx.startActivity(i);
     }
@@ -183,6 +188,7 @@ public class PlayerActivity extends Activity {
         });
         current = this;
         handler.postDelayed(tick, 1000);
+        resumeAtMs = getIntent().getLongExtra(EXTRA_START, 0) * 1000;
         load(getIntent().getStringExtra(EXTRA_URL));
     }
 
@@ -192,6 +198,7 @@ public class PlayerActivity extends Activity {
         setIntent(intent);
         handedOff = false;
         queueTitle = null;
+        resumeAtMs = intent.getLongExtra(EXTRA_START, 0) * 1000;
         load(intent.getStringExtra(EXTRA_URL));
     }
 

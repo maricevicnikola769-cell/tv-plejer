@@ -43,7 +43,10 @@ public class RemoteServer extends NanoHTTPD {
                 case "/api/play": {
                     final String url = p.get("url");
                     if (url == null || url.trim().isEmpty()) return json("{\"ok\":false}");
-                    App.get().runOnMain(() -> PlayerActivity.play(ctx, url.trim()));
+                    long t = 0;
+                    try { t = Long.parseLong(p.get("t")); } catch (Exception ignored) { }
+                    final long start = t;
+                    App.get().runOnMain(() -> PlayerActivity.play(ctx, url.trim(), start));
                     return json("{\"ok\":true}");
                 }
 
