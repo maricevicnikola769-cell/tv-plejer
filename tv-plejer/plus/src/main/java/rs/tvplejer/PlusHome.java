@@ -88,6 +88,7 @@ public class PlusHome extends Activity {
         findViewById(R.id.chipPlaylists).setOnClickListener(v -> showPlaylists());
         findViewById(R.id.chipChannels).setOnClickListener(v -> showChannels());
         btnAccount.setOnClickListener(v -> accountDialog());
+        findViewById(R.id.btnRemote).setOnClickListener(v -> PlusRemote.open(this));
         query.setOnEditorActionListener((v, action, ev) -> {
             if (action == EditorInfo.IME_ACTION_SEARCH
                     || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
@@ -330,14 +331,20 @@ public class PlusHome extends Activity {
         Toast.makeText(this, "Tražim TV plejer…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String msg;
+            boolean ok = false;
             try {
                 PlusTv.play(this, url, History.position(this, url));
                 msg = "Pušta se na TV-u.";
+                ok = true;
             } catch (Exception e) {
                 msg = e.getMessage();
             }
             final String m = msg;
-            runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+            final boolean success = ok;
+            runOnUiThread(() -> {
+                Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                if (success) PlusRemote.open(this);
+            });
         }).start();
     }
 
@@ -388,10 +395,12 @@ public class PlusHome extends Activity {
         loginDialog.setOnShowListener(d -> loginDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v ->
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)))));
         loginDialog.show();
-        pollLogin();
+        pollLogin(1000); // ako je kod već potvrđen, prijava se završi odmah
     }
 
-    private void pollLogin() {
+    private void pollLogin() { pollLogin(4000); }
+
+    private void pollLogin(long delay) {
         main.postDelayed(() -> {
             if (loginDialog == null || !loginDialog.isShowing()) return;
             bg.execute(() -> {
@@ -407,6 +416,6 @@ public class PlusHome extends Activity {
                     }
                 });
             });
-        }, 4000);
+        }, delay);
     }
 }

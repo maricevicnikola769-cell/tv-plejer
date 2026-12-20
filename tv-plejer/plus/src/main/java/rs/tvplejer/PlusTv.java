@@ -27,6 +27,29 @@ final class PlusTv {
         return host;
     }
 
+    /** Adresa TV-a (zapamćena ako odgovara, inače traži na mreži); null ako TV nije nađen. */
+    static String find(Context c) {
+        String host = prefs(c).getString(KEY, null);
+        if (host != null && ping(host)) return host;
+        host = discover(c, 6000);
+        if (host != null) prefs(c).edit().putString(KEY, host).apply();
+        return host;
+    }
+
+    private static boolean ping(String host) {
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL("http://" + host + "/api/state").openConnection();
+            con.setConnectTimeout(2500);
+            con.setReadTimeout(4000);
+            return con.getResponseCode() == 200;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
     private static boolean send(String host, String url, long startSec) {
         HttpURLConnection con = null;
         try {

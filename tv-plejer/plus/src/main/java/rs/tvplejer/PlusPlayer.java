@@ -224,6 +224,7 @@ public class PlusPlayer extends Activity implements PlusCore.Listener {
                 core.player.setPlayWhenReady(false);
                 core.saveHistory();
                 onMessage("Pušta se na TV-u (" + h + "), od " + History.fmt(pos) + ".");
+                PlusRemote.open(this); // odmah dugmad za TV
             });
         }).start();
     }
