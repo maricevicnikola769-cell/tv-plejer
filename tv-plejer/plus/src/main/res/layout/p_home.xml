@@ -30,6 +30,11 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/btnRemote"
+            style="@style/PBtn"
+            android:text="TV" />
+
+        <TextView
             android:id="@+id/btnAccount"
             style="@style/PBtn"
             android:layout_marginRight="0dp"
