@@ -50,6 +50,8 @@ public final class Yt {
     /** Titl: ime za prikaz, adresa (WebVTT) i jezik. */
     public static class Sub {
         public String name, url, lang;
+        /** Prevod: sami prevodimo ovaj izvorni titl (url je prazan dok se ne prevede). */
+        public String translateFrom;
     }
 
     public static List<Item> search(String query) throws Exception {
@@ -173,9 +175,9 @@ public final class Yt {
             }
             if (base != null && !hasSerbian) {
                 Sub tr = new Sub();
-                tr.url = base.getContent() + "&tlang=sr";
+                tr.translateFrom = base.getContent();
                 tr.lang = "sr";
-                tr.name = "Srpski (automatski prevod)";
+                tr.name = "Srpski (prevod)";
                 p.subs.add(tr);
             }
         } catch (Exception ignored) {

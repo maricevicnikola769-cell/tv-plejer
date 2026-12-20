@@ -29,6 +29,7 @@ import com.google.android.exoplayer2.ui.SubtitleView;
 import com.google.android.exoplayer2.util.MimeTypes;
 import com.google.android.exoplayer2.ui.StyledPlayerView;
 import com.google.android.exoplayer2.upstream.HttpDataSource;
+import com.google.android.exoplayer2.upstream.DefaultDataSource;
 import com.google.android.exoplayer2.upstream.DefaultHttpDataSource;
 import com.google.android.exoplayer2.source.hls.HlsMediaSource;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
@@ -353,7 +354,9 @@ public class PlayerActivity extends Activity {
         if (!playback.muxed && !playback.tracks.isEmpty()) {
             parts.add(source(playback.tracks.get(trackIndex).url));
         }
-        if (subIndex >= 0 && subIndex < playback.subs.size()) {
+        if (subIndex >= 0 && subIndex < playback.subs.size() && playback.subs.get(subIndex).url == null) {
+            translateSub(subIndex); // pustimo snimak odmah, titl stiže kad se prevede
+        } else if (subIndex >= 0 && subIndex < playback.subs.size()) {
             Yt.Sub sub = playback.subs.get(subIndex);
             MediaItem.SubtitleConfiguration cfg = new MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
                     .setMimeType(MimeTypes.TEXT_VTT)
@@ -363,7 +366,8 @@ public class PlayerActivity extends Activity {
             DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                     .setUserAgent(HttpDownloader.BROWSER_UA)
                     .setAllowCrossProtocolRedirects(true);
-            parts.add(new SingleSampleMediaSource.Factory(http).createMediaSource(cfg, C.TIME_UNSET));
+            DefaultDataSource.Factory any = new DefaultDataSource.Factory(this, http); // i lokalni fajl (prevod)
+            parts.add(new SingleSampleMediaSource.Factory(any).createMediaSource(cfg, C.TIME_UNSET));
             selector.setParameters(selector.buildUponParameters().setPreferredTextLanguage(sub.lang));
         }
         MediaSource src = parts.size() == 1 ? parts.get(0)
@@ -471,6 +475,42 @@ public class PlayerActivity extends Activity {
         getSharedPreferences("podesavanja", MODE_PRIVATE).edit().putString("titlovi", pref).apply();
         start(player.getCurrentPosition());
         showMessage(index < 0 ? "Titlovi isključeni" : "Titlovi: " + playback.subs.get(index).name, 3000);
+    }
+
+    private boolean translating;
+
+    /** Prevodi titl u pozadini, pa ga uključi bez prekida mesta u snimku. */
+    private void translateSub(final int index) {
+        if (translating || playback == null) return;
+        final Yt.Playback pb = playback;
+        final Yt.Sub sub = pb.subs.get(index);
+        final String vid = ImageLoader.videoId(loadingUrl);
+        translating = true;
+        showMessage("Prevodim titlove na srpski…", 4000);
+        new Thread(() -> {
+            String err = null;
+            java.io.File f = null;
+            try {
+                f = SubTranslator.translate(PlayerActivity.this, vid, sub.translateFrom);
+            } catch (Exception e) {
+                err = e.getMessage();
+            }
+            final java.io.File file = f;
+            final String error = err;
+            runOnUiThread(() -> {
+                translating = false;
+                if (destroyed || playback != pb) return;
+                if (file == null) {
+                    showMessage("Prevod titlova nije uspeo: " + error, 5000);
+                    return;
+                }
+                sub.url = Uri.fromFile(file).toString();
+                if (subIndex == index) {
+                    start(player.getCurrentPosition());
+                    showMessage("Titlovi: " + sub.name, 3000);
+                }
+            });
+        }).start();
     }
 
     // ---------- SponsorBlock i istorija ----------
