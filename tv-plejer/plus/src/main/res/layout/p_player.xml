@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/videoBox"
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:background="#000000">
+
+        <com.google.android.exoplayer2.ui.StyledPlayerView
+            android:id="@+id/pv"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+
+    <ScrollView
+        android:id="@+id/panel"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#0F1115">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#F2F2F0"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/msg"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="#F2A93B"
+                android:textSize="13sp" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnTv"
+                        style="@style/PBtn"
+                        android:background="@drawable/p_btn_accent"
+                        android:text="Pusti na TV-u"
+                        android:textColor="#0F1115" />
+
+                    <TextView
+                        android:id="@+id/btnSubs"
+                        style="@style/PBtn"
+                        android:text="Titlovi" />
+
+                    <TextView
+                        android:id="@+id/btnQuality"
+                        style="@style/PBtn"
+                        android:text="Kvalitet" />
+
+                    <TextView
+                        android:id="@+id/btnAudio"
+                        style="@style/PBtn"
+                        android:text="Jezik zvuka" />
+
+                    <TextView
+                        android:id="@+id/btnPip"
+                        style="@style/PBtn"
+                        android:text="Mali prozor" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/info"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:lineSpacingExtra="3dp"
+                android:text="Okrenite telefon za ceo ekran. Dugme „Početna“ otvara mali prozor, a zvuk radi i kad zaključate telefon."
+                android:textColor="#A9ADB5"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

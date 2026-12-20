@@ -1,0 +1,79 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Plejer+ : aplikacija za telefon. Deli kod sa TV plejerom (isti paket rs.tvplejer),
+// a ima svoje ekrane, ime i ikonicu.
+android {
+    namespace 'rs.tvplejer'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'rs.tvplejer.plus'
+        minSdk 21
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+        multiDexEnabled true
+        buildConfigField 'String', 'GOOGLE_CLIENT_ID', "\"${System.getenv('GOOGLE_CLIENT_ID') ?: ''}\""
+        buildConfigField 'String', 'GOOGLE_CLIENT_SECRET', "\"${System.getenv('GOOGLE_CLIENT_SECRET') ?: ''}\""
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs = ['src/main/java', '../app/src/main/java']
+            res.srcDirs = ['src/main/res', '../app/src/main/res']
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        tvplejer {
+            storeFile file('../app/tvplejer.keystore')
+            storePassword 'tvplejer123'
+            keyAlias 'tvplejer'
+            keyPassword 'tvplejer123'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles '../app/proguard-rules.pro'
+            signingConfig signingConfigs.tvplejer
+        }
+    }
+
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*',
+                         'META-INF/*.kotlin_module', 'META-INF/versions/9/previous-compilation-data.bin']
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.0.4'
+    implementation 'androidx.multidex:multidex:2.0.1'
+    // ista verzija kao u TV plejeru (automatsko ažuriranje menja obe)
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.27.2'
+    implementation 'com.google.android.exoplayer:exoplayer-core:2.18.7'
+    implementation 'com.google.android.exoplayer:exoplayer-ui:2.18.7'
+    implementation 'com.google.android.exoplayer:exoplayer-hls:2.18.7'
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    implementation 'org.conscrypt:conscrypt-android:2.5.2'
+}

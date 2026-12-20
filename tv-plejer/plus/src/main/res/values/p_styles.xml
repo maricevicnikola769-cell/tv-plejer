@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="PlusTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">#15181D</item>
+        <item name="android:colorPrimaryDark">#0F1115</item>
+        <item name="android:colorAccent">#F2A93B</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:navigationBarColor">#0F1115</item>
+        <item name="android:statusBarColor">#0F1115</item>
+    </style>
+    <string name="p_channel">Puštanje</string>
+</resources>
