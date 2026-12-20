@@ -57,6 +57,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".PlusRemote"
+            android:exported="false"
+            android:label="TV daljinski" />
+
         <service
             android:name=".PlusService"
             android:exported="false"
