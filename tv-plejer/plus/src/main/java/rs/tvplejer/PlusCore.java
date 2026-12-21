@@ -73,7 +73,7 @@ final class PlusCore {
         ctx = c;
         selector = new DefaultTrackSelector(c);
         DefaultLoadControl load = new DefaultLoadControl.Builder()
-                .setBufferDurationsMs(30000, 120000, 2500, 5000)
+                .setBufferDurationsMs(30000, 120000, 15000, 5000) // kreni kad ima 15 s snimka (ređi zastoji)
                 .build();
         player = new ExoPlayer.Builder(c).setLoadControl(load).setTrackSelector(selector).build();
         player.addListener(new Player.Listener() {
@@ -317,9 +317,33 @@ final class PlusCore {
         }).start();
     }
 
+    private long lastBuffered = -1;
+    private int stuckSeconds;
+
+    /**
+     * Ako snimak "čeka" a ništa novo ne stiže 8 sekundi, veza sa YouTube-om je zapela:
+     * ponovo je otvaramo na istom mestu (isto kao ručno pauza/pusti, samo automatski).
+     */
+    private void unstick() {
+        if (playback == null || !player.getPlayWhenReady() || player.getPlaybackState() != Player.STATE_BUFFERING) {
+            stuckSeconds = 0;
+            lastBuffered = -1;
+            return;
+        }
+        long buf = player.getBufferedPosition();
+        if (buf != lastBuffered) {
+            lastBuffered = buf;
+            stuckSeconds = 0;
+        } else if (++stuckSeconds >= 8) {
+            stuckSeconds = 0;
+            player.seekTo(player.getCurrentPosition());
+        }
+    }
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             main.postDelayed(this, 1000);
+            unstick();
             if (playback == null || playback.hlsUrl != null || !player.isPlaying()) return;
             long pos = player.getCurrentPosition();
             for (SponsorBlock.Segment sg : segments) {
