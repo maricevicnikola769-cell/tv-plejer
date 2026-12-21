@@ -78,6 +78,29 @@ public class PlayerActivity extends Activity {
     private static boolean sleepAfterCurrent = false;
 
     /** Svake sekunde: preskakanje sponzorskih delova, pamćenje pozicije, tajmer. */
+    private long lastBuffered = -1;
+    private int stuckSeconds;
+
+    /**
+     * Ako snimak "čeka" a ništa novo ne stiže 8 sekundi, veza sa YouTube-om je zapela:
+     * ponovo je otvaramo na istom mestu (isto kao ručno pauza/pusti, samo automatski).
+     */
+    private void unstick() {
+        if (playback == null || !player.getPlayWhenReady() || player.getPlaybackState() != Player.STATE_BUFFERING) {
+            stuckSeconds = 0;
+            lastBuffered = -1;
+            return;
+        }
+        long buf = player.getBufferedPosition();
+        if (buf != lastBuffered) {
+            lastBuffered = buf;
+            stuckSeconds = 0;
+        } else if (++stuckSeconds >= 8) {
+            stuckSeconds = 0;
+            player.seekTo(player.getCurrentPosition());
+        }
+    }
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (destroyed) return;
@@ -87,6 +110,7 @@ public class PlayerActivity extends Activity {
                 goToSleep();
                 return;
             }
+            unstick();
             if (playback == null || playback.hlsUrl != null || !player.isPlaying()) return;
             long pos = player.getCurrentPosition();
             for (SponsorBlock.Segment sg : segments) {
@@ -137,7 +161,7 @@ public class PlayerActivity extends Activity {
         // Veći bafer: učitava do 2 minuta unapred, kreće posle 2,5 s
         // (najviše 32 MB u memoriji, jer stari box ima malo RAM-a)
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
-                .setBufferDurationsMs(30000, 120000, 2500, 5000)
+                .setBufferDurationsMs(30000, 120000, 15000, 5000) // kreni kad ima 15 s snimka (ređi zastoji)
                 .setTargetBufferBytes(32 * 1024 * 1024)
                 .build();
         // Prenosi uživo nude i visoke rezolucije; stari box glatko pušta do 480p
