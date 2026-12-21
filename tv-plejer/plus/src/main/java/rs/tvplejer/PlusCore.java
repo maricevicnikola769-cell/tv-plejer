@@ -123,6 +123,7 @@ final class PlusCore {
         retry = 0;
         botRetries = 0;
         resumeAtMs = startMs;
+        applyNetworkQuality();
         load(videoUrl, Yt.MODE_NORMAL);
         startService();
     }
@@ -290,7 +291,36 @@ final class PlusCore {
         changed();
     }
 
+    /** Ručno izabran kvalitet važi i na mobilnom internetu (do zatvaranja aplikacije). */
+    private boolean manualQuality;
+
+    /** Na mobilnom internetu najviše 480p: brže se učita i ređe zastaje. Na Wi-Fi-ju izabrani kvalitet. */
+    private void applyNetworkQuality() {
+        int pref = ctx.getSharedPreferences("podesavanja", Context.MODE_PRIVATE).getInt("kvalitet", 720);
+        boolean mobile = onMobileData();
+        Yt.MAX_HEIGHT = (mobile && !manualQuality) ? Math.min(pref, 480) : pref;
+        if (mobile && !manualQuality && pref > 480) message("Mobilni internet: 480p da se brže učita");
+    }
+
+    private boolean onMobileData() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (Build.VERSION.SDK_INT >= 23) {
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                return nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+                        && !nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+            }
+            android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni != null && ni.getType() == android.net.ConnectivityManager.TYPE_MOBILE;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     void setQuality(int height) {
+        manualQuality = true;
         Yt.MAX_HEIGHT = height;
         ctx.getSharedPreferences("podesavanja", Context.MODE_PRIVATE).edit().putInt("kvalitet", height).apply();
         if (url == null) return;
