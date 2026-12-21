@@ -100,6 +100,7 @@ public class PlusHome extends Activity {
 
         if (Account.loggedIn(this)) loadFeed(false); else showHistory();
         PlusUpdate.checkOnce(this);
+        showLastCrash();
     }
 
     @Override
@@ -346,6 +347,34 @@ public class PlusHome extends Activity {
                 if (success) PlusRemote.open(this);
             });
         }).start();
+    }
+
+    /** Ako se aplikacija prošli put srušila, prikaži razlog (za popravku). */
+    private void showLastCrash() {
+        java.io.File f = new java.io.File(getFilesDir(), "greska.txt");
+        if (!f.exists()) return;
+        String text;
+        try {
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            byte[] b = new byte[(int) f.length()];
+            int n = in.read(b);
+            in.close();
+            text = new String(b, 0, Math.max(0, n), "UTF-8");
+        } catch (Exception e) {
+            text = String.valueOf(e);
+        }
+        f.delete();
+        final String report = text;
+        new AlertDialog.Builder(this)
+                .setTitle("Plejer+ se prošli put zatvorio")
+                .setMessage("Pošaljite sliku ovog ekrana da popravim grešku:\n\n" + report)
+                .setPositiveButton("Kopiraj", (d, w) -> {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("greska", report));
+                    Toast.makeText(this, "Kopirano.", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Zatvori", null)
+                .show();
     }
 
     // ---------- Nalog ----------
