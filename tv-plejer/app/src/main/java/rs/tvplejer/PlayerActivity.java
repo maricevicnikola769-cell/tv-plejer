@@ -78,6 +78,30 @@ public class PlayerActivity extends Activity {
     private static boolean sleepAfterCurrent = false;
 
     /** Svake sekunde: preskakanje sponzorskih delova, pamćenje pozicije, tajmer. */
+    /** Odbrojavanje 0–100 % dok se snimak učitava pre puštanja. */
+    private boolean startedOnce, showingProgress;
+    private String infoMsg; // naslov i napomene; prikažu se kad snimak krene
+    private final Runnable progress = new Runnable() {
+        @Override public void run() {
+            handler.postDelayed(this, 500);
+            if (playback == null || playback.hlsUrl != null) return;
+            if (player.isPlaying()) {
+                startedOnce = true;
+                if (showingProgress) {
+                    showingProgress = false;
+                    if (infoMsg != null) showMessage(infoMsg, 5000); else overlay.setVisibility(TextView.GONE);
+                }
+                return;
+            }
+            if (!player.getPlayWhenReady() || player.getPlaybackState() != Player.STATE_BUFFERING) return;
+            long need = startedOnce ? 5000 : 15000; // isto kao podešavanje plejera
+            long ahead = Math.max(0, player.getBufferedPosition() - player.getCurrentPosition());
+            int pct = (int) Math.min(99, ahead * 100 / need);
+            showingProgress = true;
+            showMessage((startedOnce ? "Učitavam dalje… " : "Učitavam snimak… ") + pct + " %", 0);
+        }
+    };
+
     private long lastBuffered = -1;
     private int stuckSeconds;
 
@@ -212,6 +236,7 @@ public class PlayerActivity extends Activity {
         });
         current = this;
         handler.postDelayed(tick, 1000);
+        handler.postDelayed(progress, 500);
         resumeAtMs = getIntent().getLongExtra(EXTRA_START, 0) * 1000;
         load(getIntent().getStringExtra(EXTRA_URL));
     }
@@ -258,6 +283,8 @@ public class PlayerActivity extends Activity {
         if (!url.equals(loadingUrl)) saveHistory(); // pamtimo dokle smo stigli u prethodnom
         loadingUrl = url;
         player.stop();
+        startedOnce = false;
+        infoMsg = null;
         playback = null;
         segments = new ArrayList<>();
         showMessage("Učitavam…", 0);
@@ -289,6 +316,7 @@ public class PlayerActivity extends Activity {
                             + "   (taster MENU = promena jezika)";
                     PlayQueue.Entry nxt = PlayQueue.peek();
                     if (nxt != null) msg += "\nSledeće: " + nxt.title;
+                    infoMsg = msg;
                     showMessage(msg, 6000);
                 });
             } catch (Exception e) {
