@@ -99,6 +99,7 @@ final class PlusCore {
             }
         });
         main.postDelayed(tick, 1000);
+        main.postDelayed(progress, 500);
     }
 
     void setListener(Listener l) { listener = l; }
@@ -120,6 +121,7 @@ final class PlusCore {
         if (videoUrl == null) return;
         if (url != null && !videoUrl.equals(url)) saveHistory();
         retry = 0;
+        botRetries = 0;
         resumeAtMs = startMs;
         load(videoUrl, Yt.MODE_NORMAL);
         startService();
@@ -128,6 +130,7 @@ final class PlusCore {
     private void load(final String videoUrl, final int mode) {
         url = videoUrl;
         player.stop();
+        startedOnce = false;
         playback = null;
         segments = new ArrayList<>();
         changed();
@@ -154,10 +157,53 @@ final class PlusCore {
                 });
             } catch (Exception e) {
                 main.post(() -> {
-                    if (videoUrl.equals(url)) message("Ne mogu da učitam snimak: " + e.getMessage());
+                    if (!videoUrl.equals(url)) return;
+                    if (isBotBlock(e)) {
+                        if (botRetries++ < 1) { // ponekad prođe iz drugog pokušaja
+                            message("YouTube traži proveru, pokušavam ponovo…");
+                            main.postDelayed(() -> { if (videoUrl.equals(url)) load(videoUrl, mode); }, 3000);
+                            return;
+                        }
+                        botRetries = 0;
+                        openInYouTube(videoUrl);
+                        return;
+                    }
+                    message("Ne mogu da učitam snimak: " + e.getMessage());
                 });
             }
         });
+    }
+
+    private int botRetries;
+
+    /** YouTube traži "potvrdite da niste bot" (blokada adrese, česta na mobilnom internetu). */
+    private static boolean isBotBlock(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String m = String.valueOf(t.getMessage()) + " " + t.getClass().getSimpleName();
+            if (m.contains("LOGIN_REQUIRED") || m.contains("not a bot") || m.contains("SignInConfirmNotBot")) return true;
+        }
+        return false;
+    }
+
+    /** Pusti ovaj snimak u zvaničnoj YouTube aplikaciji (ili pregledaču, ako nje nema). */
+    private void openInYouTube(String videoUrl) {
+        long at = History.position(ctx, videoUrl);
+        String link = videoUrl + (at > 0 ? (videoUrl.contains("?") ? "&" : "?") + "t=" + at : "");
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            i.setPackage("com.google.android.youtube");
+            ctx.startActivity(i);
+        } catch (Exception e) {
+            try {
+                i.setPackage(null);
+                ctx.startActivity(i);
+            } catch (Exception ignored) { }
+        }
+        message("YouTube trenutno blokira Plejer+ na ovoj mreži, pa sam snimak otvorio u YouTube aplikaciji. "
+                + "Na kućnom Wi-Fi-ju se ovo ređe dešava.");
+        player.stop();
+        ctx.stopService(new Intent(ctx, PlusService.class));
     }
 
     private void start(long positionMs) {
@@ -316,6 +362,26 @@ final class PlusCore {
             main.post(() -> { if (u.equals(url)) segments = found; });
         }).start();
     }
+
+    /** Odbrojavanje 0–100 % dok se snimak učitava pre puštanja. */
+    private boolean startedOnce, showingProgress;
+    private final Runnable progress = new Runnable() {
+        @Override public void run() {
+            main.postDelayed(this, 500);
+            if (playback == null || playback.hlsUrl != null) return;
+            if (player.isPlaying()) {
+                startedOnce = true;
+                if (showingProgress) { showingProgress = false; message(""); }
+                return;
+            }
+            if (!player.getPlayWhenReady() || player.getPlaybackState() != Player.STATE_BUFFERING) return;
+            long need = startedOnce ? 5000 : 15000; // isto kao podešavanje plejera
+            long ahead = Math.max(0, player.getBufferedPosition() - player.getCurrentPosition());
+            int pct = (int) Math.min(99, ahead * 100 / need);
+            showingProgress = true;
+            message((startedOnce ? "Učitavam dalje… " : "Učitavam snimak… ") + pct + " %");
+        }
+    };
 
     private long lastBuffered = -1;
     private int stuckSeconds;
