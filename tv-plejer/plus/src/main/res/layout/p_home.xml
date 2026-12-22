@@ -95,6 +95,16 @@
         android:textStyle="bold" />
 
     <TextView
+        android:id="@+id/btnSub"
+        style="@style/PBtn"
+        android:layout_marginLeft="16dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/p_btn_accent"
+        android:text="Pretplati se"
+        android:textColor="#0F1115"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
