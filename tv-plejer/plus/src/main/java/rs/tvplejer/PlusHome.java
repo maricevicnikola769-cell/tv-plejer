@@ -36,7 +36,9 @@ public class PlusHome extends Activity {
     private VideoAdapter videoAdapter;
     private ChannelAdapter channelAdapter;
     private GridView grid;
-    private TextView status, sectionTitle, btnAccount;
+    private TextView status, sectionTitle, btnAccount, btnSub;
+    /** Kanal koji je trenutno otvoren (za dugme Pretplati se), inače null. */
+    private String openChannelId, openChannelSub;
     private EditText query;
     private View[] chips;
     private String section = "";
@@ -57,6 +59,8 @@ public class PlusHome extends Activity {
         status = findViewById(R.id.status);
         sectionTitle = findViewById(R.id.sectionTitle);
         btnAccount = findViewById(R.id.btnAccount);
+        btnSub = findViewById(R.id.btnSub);
+        btnSub.setOnClickListener(v -> toggleSubscription());
         query = findViewById(R.id.query);
         chips = new View[]{findViewById(R.id.chipSubs), findViewById(R.id.chipHistory), findViewById(R.id.chipLiked),
                 findViewById(R.id.chipPlaylists), findViewById(R.id.chipChannels)};
@@ -130,6 +134,8 @@ public class PlusHome extends Activity {
 
     private void select(int chipId) {
         for (View c : chips) c.setActivated(c.getId() == chipId);
+        openChannelId = null;
+        btnSub.setVisibility(View.GONE);
     }
 
     private int videoColumns() {
@@ -243,6 +249,75 @@ public class PlusHome extends Activity {
         openPaged(name == null ? "Kanal" : name, ChannelApi.playlist(channelId, ChannelApi.TAB_VIDEOS, false),
                 ChannelApi.playlist(channelId, ChannelApi.TAB_VIDEOS, true));
         back = fromList ? this::showChannels : null;
+        showSubscribeButton(channelId);
+    }
+
+    // ---------- Pretplata na kanal ----------
+
+    private void showSubscribeButton(final String channelId) {
+        openChannelId = channelId;
+        openChannelSub = null;
+        btnSub.setVisibility(View.VISIBLE);
+        btnSub.setText("…");
+        bg.execute(() -> {
+            String sub = null;
+            try { sub = Account.subscriptionId(this, channelId); } catch (Exception ignored) { }
+            final String s = sub;
+            main.post(() -> { if (channelId.equals(openChannelId)) setSubState(s); });
+        });
+    }
+
+    private void setSubState(String subscriptionId) {
+        openChannelSub = subscriptionId;
+        boolean on = subscriptionId != null;
+        btnSub.setText(on ? "✓ Pretplaćeni ste" : "Pretplati se");
+        btnSub.setBackgroundResource(on ? R.drawable.p_btn : R.drawable.p_btn_accent);
+        btnSub.setTextColor(on ? 0xFFF2F2F0 : 0xFF0F1115);
+    }
+
+    private void toggleSubscription() {
+        final String ch = openChannelId;
+        if (ch == null) return;
+        if (openChannelSub != null) {
+            final String sub = openChannelSub;
+            new AlertDialog.Builder(this)
+                    .setTitle("Otkaži pretplatu?")
+                    .setMessage("Kanal: " + section)
+                    .setPositiveButton("Otkaži pretplatu", (d, w) -> runSub(ch, sub))
+                    .setNegativeButton("Ne", null)
+                    .show();
+        } else {
+            runSub(ch, null);
+        }
+    }
+
+    /** subscriptionId == null: pretplati se; inače otkaži tu pretplatu. */
+    private void runSub(final String channelId, final String subscriptionId) {
+        btnSub.setText("…");
+        bg.execute(() -> {
+            String err = null, newSub = null;
+            try {
+                if (subscriptionId == null) {
+                    Account.subscribe(this, channelId);
+                    newSub = Account.subscriptionId(this, channelId);
+                } else {
+                    Account.unsubscribe(this, subscriptionId);
+                }
+            } catch (Exception e) {
+                err = e.getMessage();
+            }
+            final String error = err, s = newSub;
+            main.post(() -> {
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                    if (channelId.equals(openChannelId)) setSubState(subscriptionId);
+                    return;
+                }
+                Toast.makeText(this, subscriptionId == null ? "Pretplaćeni ste." : "Pretplata je otkazana.",
+                        Toast.LENGTH_SHORT).show();
+                if (channelId.equals(openChannelId)) setSubState(subscriptionId == null ? (s != null ? s : "da") : null);
+            });
+        });
     }
 
     private void openPlaylist(String playlistId, String name) {
@@ -318,14 +393,30 @@ public class PlusHome extends Activity {
         opts.add("Pusti");
         opts.add("Pusti na TV-u");
         if (chId != null) opts.add("Otvori kanal" + (it.channel == null || it.channel.isEmpty() ? "" : ": " + it.channel));
+        if (chId != null && Account.loggedIn(this)) opts.add("Pretplati se na kanal");
         new AlertDialog.Builder(this)
                 .setTitle(it.title)
                 .setItems(opts.toArray(new String[0]), (d, w) -> {
                     if (w == 0) PlusPlayer.open(this, it.url);
                     else if (w == 1) sendToTv(it.url);
-                    else { openChannel(chId, it.channel); back = null; }
+                    else if (w == 2) { openChannel(chId, it.channel); back = null; }
+                    else quickSubscribe(chId);
                 })
                 .show();
+    }
+
+    private void quickSubscribe(final String channelId) {
+        bg.execute(() -> {
+            String msg;
+            try {
+                Account.subscribe(this, channelId);
+                msg = "Pretplaćeni ste.";
+            } catch (Exception e) {
+                msg = e.getMessage();
+            }
+            final String m = msg;
+            main.post(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+        });
     }
 
     private void sendToTv(final String url) {
