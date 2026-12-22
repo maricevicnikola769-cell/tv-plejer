@@ -21,7 +21,8 @@ import java.util.List;
  * pretplata i snimaka koji vam se sviđaju preko zvaničnog YouTube Data API-ja.
  */
 public final class Account {
-    private static final String SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+    // "youtube" (a ne samo čitanje) da bi moglo i pretplaćivanje na kanale
+    private static final String SCOPE = "https://www.googleapis.com/auth/youtube";
     private static final String PREFS = "nalog";
 
     // Stanje prijave koja je u toku (kod koji korisnik upisuje na telefonu)
@@ -296,6 +297,60 @@ public final class Account {
         con.setReadTimeout(20000);
         con.setRequestProperty("Authorization", "Bearer " + token);
         return read(con);
+    }
+
+    // ---------- Pretplate ----------
+
+    static final String NEED_RELOGIN = "Za pretplate treba nova dozvola: odjavite se i prijavite ponovo.";
+
+    /** Id pretplate ako ste pretplaćeni na kanal, inače null. */
+    static String subscriptionId(Context c, String channelId) throws Exception {
+        JSONObject r = api(c, "subscriptions?part=id&mine=true&forChannelId=" + enc(channelId));
+        JSONArray a = r.optJSONArray("items");
+        return a != null && a.length() > 0 ? a.getJSONObject(0).optString("id", null) : null;
+    }
+
+    static void subscribe(Context c, String channelId) throws Exception {
+        String body = "{\"snippet\":{\"resourceId\":{\"kind\":\"youtube#channel\",\"channelId\":\""
+                + channelId.replace("\"", "") + "\"}}}";
+        try {
+            send(c, "POST", "subscriptions?part=snippet", body);
+        } catch (Exception e) {
+            if (String.valueOf(e.getMessage()).contains("subscriptionDuplicate")) return; // već pretplaćeni
+            throw e;
+        }
+        feedCache = null;
+    }
+
+    static void unsubscribe(Context c, String subscriptionId) throws Exception {
+        send(c, "DELETE", "subscriptions?id=" + enc(subscriptionId), null);
+        feedCache = null;
+    }
+
+    private static JSONObject send(Context c, String method, String path, String json) throws Exception {
+        HttpURLConnection con = (HttpURLConnection)
+                new URL("https://www.googleapis.com/youtube/v3/" + path).openConnection();
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(20000);
+        con.setRequestMethod(method);
+        con.setRequestProperty("Authorization", "Bearer " + token(c));
+        if (json != null) {
+            con.setDoOutput(true);
+            con.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            java.io.OutputStream os = con.getOutputStream();
+            os.write(json.getBytes("UTF-8"));
+            os.close();
+        }
+        if (con.getResponseCode() == 204) { con.disconnect(); return new JSONObject(); }
+        try {
+            return read(con);
+        } catch (Exception e) {
+            String m = String.valueOf(e.getMessage());
+            if (m.contains("insufficientPermissions") || m.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT")) {
+                throw new Exception(NEED_RELOGIN);
+            }
+            throw e;
+        }
     }
 
     private static synchronized String token(Context c) throws Exception {
